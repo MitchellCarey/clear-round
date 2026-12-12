@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   angle, approach, clamp, course, faults, guidance, horses, limit,
-  newRound, standings, step, takeoff, timeFaults,
+  newRound, standings, step, takeoff, takeoffOnFrame, timeFaults,
 } from '../src/course.js'
 
 // Keep the reins pointed at the next guide point and settle to a jumping canter.
@@ -96,6 +96,26 @@ test('pulling back, releasing and pushing forward each reward a different takeof
     assert.ok(slow.ideal + 1 < steady.ideal && steady.ideal + 1 < fast.ideal)
     assert.ok(slow.early < fast.late)
     assert.ok((fast.early-fast.late)/fast.forward < (steady.early-steady.late)/steady.forward)
+  }
+})
+
+test('delayed taps are scored at the displayed stride, with no extra time or grace window', () => {
+  for (const [distance, expected] of [[8.4,'Too early'], [5.6,''], [4.8,'Too late']]) {
+    const r = newRound(horses[0])
+    const input = {x:0,y:1}
+    while (r.time<5 && approach(r).distance>distance) step(r,1/120,input)
+    const displayed = {...r}
+    for (let i=0; i<24; i++) step(r,1/120,input)
+    const time = r.time
+    assert.equal(approach(displayed).ready, expected==='')
+    if (!expected) assert.ok(approach(r).distance < approach(r).late)
+    assert.ok(takeoffOnFrame(r,displayed))
+    assert.equal(r.time,time)
+    assert.equal(r.flight.error,expected)
+    assert.equal(takeoffOnFrame(r,displayed),false)
+    while (r.flight) step(r,1/120,input)
+    assert.equal(r.next,1)
+    assert.equal(faults(r),expected?4:0)
   }
 })
 

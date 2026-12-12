@@ -1,5 +1,5 @@
 import './style.css'
-import {horses,course,limit,newRound,approach,step,takeoff,faults,timeFaults,standings,clamp} from './course.js'
+import {horses,course,limit,newRound,approach,step,takeoffOnFrame,faults,timeFaults,standings,clamp} from './course.js'
 import {unlock,isMuted,mute,play,footfalls} from './sound.js'
 import {createStable,money,prize} from './stable.js'
 
@@ -8,6 +8,7 @@ const show=(id,on)=>{el(id).hidden=!on}
 const write=(node,value)=>{if(node.textContent!==String(value)) node.textContent=value}
 const screens=['home','stable','ride','results','paused']
 const keys=new Set()
+const approachFrames=[]
 const stick={x:0,y:0}
 const career=createStable()
 let view,round,screen='home',index=career.mount,clock=0,prev=0,count=0,snap=true
@@ -24,6 +25,7 @@ el('stats').innerHTML=Object.entries(stats).map(([k,label])=>
 ).join('')
 function mode(next) {
   screen=next
+  approachFrames.length=0
   document.body.dataset.screen=screen
   screens.forEach(id=>show(id,id===next||id==='ride'&&next==='paused'))
   el('ride').inert=next==='paused'
@@ -198,11 +200,20 @@ function countdown(dt) {
   }
 }
 
-function jump() {
-  if(screen==='ride'&&count<=0&&takeoff(round)) play('jump')
+function jump(e) {
+  if(screen!=='ride'||count>0) return
+  const stamp=e.timeStamp
+  let frame
+  for(let i=approachFrames.length-1;i>=0;i--) {
+    if(approachFrames[i].stamp<=stamp) {frame=approachFrames[i].state;break}
+  }
+  if(takeoffOnFrame(round,frame)){
+    approachFrames.length=0
+    play('jump')
+  }
 }
-jumpBtn.onpointerdown=e=>{e.preventDefault();jump()}
-jumpBtn.onclick=e=>{if(e.detail===0) jump()}
+jumpBtn.onpointerdown=e=>{e.preventDefault();jump(e)}
+jumpBtn.onclick=e=>{if(e.detail===0) jump(e)}
 function release(){
   keys.clear()
   stickID=null
@@ -246,7 +257,7 @@ document.addEventListener('keydown',e=>{
   }
   if(screen!=='ride'||!controls.includes(e.code)) return
   e.preventDefault()
-  if(e.code==='Space'&&!e.repeat) jump()
+  if(e.code==='Space'&&!e.repeat) jump(e)
   keys.add(e.code)
 })
 document.addEventListener('keyup',e=>keys.delete(e.code))
@@ -317,6 +328,10 @@ function updateHUD(pos){
       band.style.width=(a.early-a.late)/(15*a.cosine)*100+'%'
     }
     cue.querySelector('em').style.left=clamp(1-dist/15,0,1)*100+'%'
+    // Pointer and keyboard timestamps use this same monotonic clock.
+    const stamp=performance.now()
+    while(approachFrames.length && stamp-approachFrames[0].stamp>400) approachFrames.shift()
+    approachFrames.push({stamp,state:{...r}})
   }
 }
 function result(){

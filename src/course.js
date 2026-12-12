@@ -128,6 +128,22 @@ export function takeoff(r) {
   return true
 }
 
+// A busy browser can deliver a tap several frames after it was made.
+// Commit on the displayed stride, then advance along that line to the
+// current time. Never revise a scored fence or a player-initiated jump.
+export function takeoffOnFrame(r, frame) {
+  const delay=frame?r.time-frame.time:0
+  if(delay<=0||delay>.3||frame.next!==r.next||r.recover||r.finish||r.done||
+      (r.flight&&r.flight.error!=='No jump')) return takeoff(r)
+  const attempt={...frame}
+  if(!takeoff(attempt)) return false
+  const neutral={x:0,y:0}
+  for(let left=delay;left>0;left-=1/120) step(attempt,min(left,1/120),neutral)
+  if(attempt.next!==r.next||attempt.recover) return takeoff(r)
+  Object.assign(r,attempt,{time:r.time})
+  return true
+}
+
 // A missed approach is reridden. Shortcuts cannot skip a fence.
 export function returnToLine(r,emit,reason='Off course') {
   if(r.recover||r.finish||r.done) return
