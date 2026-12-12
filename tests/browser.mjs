@@ -1,0 +1,36 @@
+// Run against a production build with npm run test:browser.
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import assert from 'node:assert/strict'
+
+const server = await preview({ preview: { port: 0, host: '127.0.0.1' } })
+let browser
+try {
+  browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true, isMobile: true,
+  })
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
+  await page.goto(server.resolvedUrls.local[0])
+  await page.tap('#choose')
+  await page.tap('#nextHorse')
+  assert.equal(await page.locator('#name').textContent(), 'Luna')
+  await page.tap('#start')
+  await page.waitForSelector('#jump.ready')
+  await page.touchscreen.tap(326, 728)
+  await page.waitForFunction(() => document.querySelector('#number').textContent === '2')
+  assert.equal(await page.locator('#penalty').textContent(), '0')
+  await page.waitForFunction(() => document.querySelector('#number').textContent === '3')
+  assert.equal(await page.locator('#penalty').textContent(), '4')
+  await page.tap('#pauseRide')
+  await page.tap('#restart')
+  assert.equal(await page.locator('#penalty').textContent(), '0')
+  assert.deepEqual(errors, [])
+  console.log('Touch, horse selection, clear jump, knockdown, pause and restart passed')
+} finally {
+  await browser?.close()
+  await server.close()
+}

@@ -1,0 +1,35 @@
+# Clear Round
+
+[Play the game](https://mitchellcarey.github.io/clear-round/)
+
+A mobile 3D show jumping game. Choose one of six horses, then ride a 12-fence Grand Prix course in the mountains. Fences range from 1.50 to 1.60 metres. A round has a 72-second time allowance.
+
+## Riding
+
+| Action | Phone | Keyboard |
+| --- | --- | --- |
+| Steer | Drag the left stick sideways | Left and right arrows or A and D |
+| Change pace | Push up to accelerate, pull down to collect | Up and down arrows or W and S |
+| Jump | Tap Jump when it turns green | Space |
+| Pause and resume | Use the pause button | Escape |
+
+Follow the chevrons on the grass. The floating number marks the next fence. Let the stick return to centre for a steady canter. Approach straight and watch the timing bar. Jump power widens the timing window, speed affects your pace, and agility helps you turn.
+
+Each fallen fence or missed approach adds four faults. A run-out returns you to the approach for another attempt. Each started second beyond the time allowance adds one fault. Eleven simulated riders compete with you. Fewest faults wins, with elapsed time breaking ties.
+
+## Local development
+
+Use Node.js 22.12+ or 24 and a browser with WebGL 2.
+
+```sh
+npm ci
+npm run dev
+```
+
+Run `npm test` to check the course, scoring and physics at multiple frame rates. Run `npm run build` for a static build in `dist/`. Run `npm run preview` to serve it locally. For an authorised release to the configured GitHub repository, `npm run deploy` builds and publishes the static files to the gh-pages branch.
+
+## Assets
+
+The horses and rider use custom skinned meshes. The course, venue and animations run in Three.js. The game synthesises sounds with Web Audio.
+
+[Cover and sky artwork](ART.md) · [Third-party notices](public/credits.txt)

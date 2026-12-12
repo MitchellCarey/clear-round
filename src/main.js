@@ -1,0 +1,312 @@
+import './style.css'
+import {horses,course,limit,newRound,approach,step,takeoff,faults,timeFaults,standings,clamp} from './course.js'
+import {unlock,isMuted,mute,play,footfalls} from './sound.js'
+
+const el=id=>document.getElementById(id)
+const show=(id,on)=>{el(id).hidden=!on}
+const write=(node,value)=>{if(node.textContent!==String(value)) node.textContent=value}
+const screens=['home','stable','ride','results','paused']
+const keys=new Set()
+const stick={x:0,y:0}
+let view,round,screen='home',index=0,clock=0,prev=0,count=0,snap=true
+let stickID=null,gestureX=0,lastCall=0,feedbackTime=0,reveal=true,frames=0,elapsed=0
+const modulePromise=import('./scene.js')
+const marker=el('marker'),timer=el('timer'),cue=el('cue'),jumpBtn=el('jump')
+const stickEl=el('steer'),knob=el('knob'),button=el('choose')
+const countLabel=el('count').querySelector('b')
+const manual=el('manual')
+const isTouch=matchMedia('(pointer:coarse)').matches
+const stats={speed:'Speed',power:'Jump',agility:'Agility'}
+el('stats').innerHTML=Object.entries(stats).map(([k,label])=>
+  '<div class="stat">'+label+'<div class="bar"><i id="bar-'+k+'"></i></div><span id="num-'+k+'"></span></div>'
+).join('')
+function mode(next) {
+  screen=next
+  document.body.dataset.screen=screen
+  screens.forEach(id=>show(id,id===next||id==='ride'&&next==='paused'))
+  el('ride').inert=next==='paused'
+  release()
+  prev=0
+  snap=true
+}
+function onResize(){
+  view?.resize()
+  snap=true
+  if(screen==='paused'||screen==='results') view?.draw(clock,0,round,true)
+}
+window.addEventListener('resize',onResize)
+document.addEventListener('contextmenu',e=>e.preventDefault())
+document.addEventListener('pointerdown',unlock,{once:true})
+
+function toggleIcon(id,icon,label){
+  el(id).querySelector('use').setAttribute('href','#'+icon)
+  el(id).setAttribute('aria-label',label)
+}
+function soundIcon(){
+  toggleIcon('sound',isMuted()?'mute':'loud',isMuted()?'Enable sound':'Mute sound')
+}
+soundIcon()
+el('sound').onclick=()=>{unlock();mute();play('tap');soundIcon()}
+if(document.fullscreenEnabled){
+  show('full',true)
+  el('full').onclick=async()=>{
+    try {
+      if(document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    }catch{show('full',false)}
+  }
+  document.addEventListener('fullscreenchange',()=>{
+    const full=!!document.fullscreenElement
+    toggleIcon('full',full?'contract':'expand',full?'Exit full screen':'Full screen')
+    onResize()
+  })
+}
+document.querySelectorAll('.help').forEach(b=>b.onclick=()=>{play('tap');manual.showModal()})
+el('gotIt').onclick=el('dismiss').onclick=()=>{manual.close();play('tap')}
+
+function select(i) {
+  index=(i+horses.length)%horses.length
+  const data=horses[index]
+  view.select(data)
+  write(el('name'),data.name)
+  write(el('breed'),data.breed+' · '+data.coat[0].toUpperCase()+data.coat.slice(1))
+  for(const k of Object.keys(stats)) {
+    el('bar-'+k).style.transform='scaleX('+data[k]/100+')'
+    write(el('num-'+k),data[k])
+  }
+  el('dots').innerHTML=horses.map((h,j)=>'<i class="'+(j===index?'active':'')+'"></i>').join('')
+  view.draw(clock,0)
+  play('tap')
+}
+function stable(){
+  mode('stable')
+  select(index)
+}
+button.onclick=async()=>{
+  unlock()
+  button.disabled=true
+  write(button.querySelector('span'),'Loading arena')
+  try {
+    const {createView}=await modulePromise
+    view??=createView(el('arena'))
+    stable()
+  }catch(e) {
+    console.error(e)
+    show('error',true)
+  }finally{
+    button.disabled=false
+    write(button.querySelector('span'),'Choose horse')
+  }
+}
+el('arena').addEventListener('webglcontextlost',()=>{pause();show('error',true)})
+el('back').onclick=()=>{play('tap');mode('home')}
+el('prevHorse').onclick=()=>select(index-1)
+el('nextHorse').onclick=()=>select(index+1)
+el('horseArea').onpointerdown=e=>{gestureX=e.clientX}
+el('horseArea').onpointerup=e=>{
+  const dx=e.clientX-gestureX
+  if(Math.abs(dx)>45&&!e.target.closest('button')) select(index-Math.sign(dx))
+}
+document.querySelectorAll('.change').forEach(b=>b.onclick=stable)
+
+function begin(){
+  unlock()
+  mode('ride')
+  round=newRound(horses[index])
+  view.select(round.horse,true)
+  count=3
+  lastCall=0
+  feedbackTime=0
+  el('count').querySelector('span').textContent=isTouch?'Steer left or right · Jump on green':'Arrow keys to steer · Space to jump on green'
+  show('prompt',false)
+  show('count',true)
+  reveal=true
+  frames=elapsed=0
+  updateHUD(view.draw(clock,0,round,true))
+  countdown(0)
+}
+el('start').onclick=el('again').onclick=el('restart').onclick=begin
+function pause(){
+  if(screen==='ride'&&!round.done) mode('paused')
+}
+el('pauseRide').onclick=pause
+el('resume').onclick=()=>{mode('ride');play('tap')}
+window.addEventListener('blur',pause)
+document.addEventListener('visibilitychange',()=>{if(document.hidden) pause()})
+function countdown(dt) {
+  count=Math.max(0,count-dt)
+  const n=Math.ceil(count)
+  if(n!==lastCall){
+    lastCall=n
+    write(countLabel,n||'Go!')
+    play(n?'tick':'go')
+    if(!n) el('count').querySelector('span').hidden=true
+    else el('count').querySelector('span').hidden=false
+  }
+}
+
+function jump() {
+  if(screen==='ride'&&count<=0&&takeoff(round)) play('jump')
+}
+jumpBtn.onpointerdown=e=>{e.preventDefault();jump()}
+jumpBtn.onclick=e=>{if(e.detail===0) jump()}
+function release(){
+  keys.clear()
+  stickID=null
+  stick.x=stick.y=0
+  knob.style.transform=''
+}
+function move(e){
+  if(stickID!==e.pointerId) return
+  const b=stickEl.getBoundingClientRect()
+  const radius=b.width*.345
+  const dx=(e.clientX-b.left-b.width/2)/radius,dy=(e.clientY-b.top-b.height/2)/radius
+  const scale=Math.max(1,Math.hypot(dx,dy))
+  knob.style.transform='translate('+dx*radius/scale+'px,'+dy*radius/scale+'px)'
+  const axis=(a,dead)=>Math.sign(a)*clamp((Math.abs(a)-dead)/(1-dead),0,1)
+  stick.x=axis(dx/scale,.115)
+  stick.y=-axis(dy/scale,.22)
+}
+stickEl.onpointerdown=e=>{
+  e.preventDefault()
+  stickID=e.pointerId
+  stickEl.setPointerCapture(stickID)
+  move(e)
+}
+stickEl.onpointermove=move
+stickEl.onlostpointercapture=stickEl.onpointercancel=stickEl.onpointerup=e=>{
+  if(e.pointerId===stickID) release()
+}
+const controls=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyW','KeyS','Space']
+document.addEventListener('keydown',e=>{
+  if(manual.open) return
+  if(e.code==='Escape'&&!e.repeat){
+    if(screen==='paused') el('resume').click()
+    else if(screen==='stable') el('back').click()
+    else pause()
+    return
+  }
+  if(screen==='stable'&&!e.repeat) {
+    if(e.code==='ArrowLeft') select(index-1)
+    if(e.code==='ArrowRight') select(index+1)
+  }
+  if(screen!=='ride'||!controls.includes(e.code)) return
+  e.preventDefault()
+  if(e.code==='Space'&&!e.repeat) jump()
+  keys.add(e.code)
+})
+document.addEventListener('keyup',e=>keys.delete(e.code))
+const down=(a,b)=>Number(keys.has(a)||keys.has(b))
+function inputs(){
+  return {x:stick.x||down('ArrowRight','KeyD')-down('ArrowLeft','KeyA'),
+    y:stick.y||down('ArrowUp','KeyW')-down('ArrowDown','KeyS')}
+}
+function notify(text,bad=false) {
+  const msg=el('feedback')
+  write(msg,text)
+  msg.className=bad?'fault':''
+  show('prompt',true)
+  void msg.offsetWidth
+  msg.classList.add('pop')
+  feedbackTime=clock+(bad?1.5:1.05)
+}
+
+function event(type,reason,num,side){
+  play(type)
+  if(type==='land') return
+  if(type==='clear') notify('Clear!')
+  if(type==='miss'||type==='rail') {
+    if(type==='rail') view.knock(num,round.speed,side)
+    notify(reason+'  +4',true)
+  }
+  if(type==='reset') snap=true
+}
+
+function updateHUD(pos){
+  const r=round
+  write(el('number'),Math.min(12,r.next+1))
+  write(timer,r.time.toFixed(1))
+  timer.classList.toggle('bad',r.time>limit)
+  write(el('penalty'),faults(r))
+  el('penalty').classList.toggle('bad',faults(r)>0)
+  write(el('speed'),Math.round(r.speed*3.6))
+  show('prompt',feedbackTime>clock)
+  show('count',count>0||r.time<.62)
+  const f=course[r.next]
+  const a=approach(r)
+  const active=!!a&&count===0&&!r.recover
+  const ready=active&&a.ready&&!r.flight
+  jumpBtn.classList.toggle('ready',!!ready)
+  jumpBtn.classList.toggle('air',!!r.flight)
+  show('marker',active&&(!r.flight||a.distance>9)&&r.time-r.scoredAt>.63)
+  if(!a) {show('cue',false);return}
+  marker.style.transform='translate3d('+pos.x+'px,'+pos.y+'px,0) translate(-50%,-100%)'
+  marker.classList.toggle('edge',!!pos.edge)
+  marker.classList.toggle('reverse',pos.edge<0)
+  write(marker.querySelector('b'),r.next+1)
+  const dist=Math.hypot(f.x-r.x,f.z-r.z)
+  write(marker.querySelector('span'),Math.round(dist)+' m')
+  const visible=active&&!r.flight&&dist<=15
+  cue.hidden=!visible
+  if(visible){
+    const call=el('callout')
+    const label=ready?'Jump now':!a.aligned?'Line up':a.pace|| (a.distance<a.late?'Too late':'Get ready')
+    write(call,label)
+    call.className=ready?'good':label==='Get ready'?'':'bad'
+    cue.querySelector('i').style.left=(1-a.early/15)*100+'%'
+    cue.querySelector('i').style.width=(a.early-a.late)/15*100+'%'
+    cue.querySelector('em').style.left=clamp(1-a.distance/15,0,1)*100+'%'
+  }
+}
+function result(){
+  const board=standings(round)
+  const place=board.findIndex(entry=>entry.you)+1
+  const rank=place+({1:'st',2:'nd',3:'rd'}[place]||'th')
+  write(el('resultTitle'),place===1?'Grand Prix winner':!faults(round)?'Clear round!':'Round complete')
+  write(el('resultLine'),rank+' of '+board.length+'  ·  '+round.time.toFixed(2)+'s  ·  '+faults(round)+' faults')
+  write(el('detail'),round.rails+' rails down  ·  '+round.runouts+' missed  ·  '+timeFaults(round.time)+' time faults')
+  el('rankings').innerHTML=board.map((entry,i)=>
+    '<tr class="'+(entry.you?'you':'')+'"><td>'+(i+1)+'</td><td>'+entry.rider+'</td><td>'+entry.horse+'</td><td>'+entry.faults+'</td><td>'+entry.time.toFixed(2)+'</td></tr>'
+  ).join('')
+  mode('results')
+  const table=document.querySelector('.tableWrap')
+  table.scrollTop=0
+  const row=table.querySelector('.you')
+  if(row.offsetTop+row.offsetHeight>table.clientHeight) row.scrollIntoView({block:'center'})
+}
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  if(screen!=='stable'&&screen!=='ride') return
+  const dt=prev?clamp((now-prev)/1000,0,.12):0
+  prev=now
+  clock+=dt
+  if(screen==='stable'){
+    view.draw(clock,dt)
+    return
+  }
+  if(count>0) countdown(dt)
+  else {
+    const input=inputs(),old=round.phase
+    let left=dt
+    while(left>0) {
+      const slice=Math.min(left,1/120)
+      step(round,slice,input,event)
+      left-=slice
+    }
+    if(!round.flight&&round.speed>1.5) footfalls(old,round.phase)
+  }
+  const pos=view.draw(clock,dt,round,snap)
+  snap=false
+  updateHUD(pos)
+  if(round.done) {result();return}
+  if(reveal&&dt>0) {
+    frames++
+    elapsed+=dt
+    if(elapsed>2.35){
+      if(frames/elapsed<33) view.quality(.74)
+      reveal=false
+    }
+  }
+}
+requestAnimationFrame(frame)

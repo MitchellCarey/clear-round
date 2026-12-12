@@ -1,0 +1,238 @@
+// World distances in metres. Heading is clockwise from north (-Z).
+const { sin, cos, atan2, hypot, PI, abs, min, max } = Math
+export const clamp = (x,lo,hi) => min(hi,max(lo,x))
+export const angle = a => atan2(sin(a),cos(a))
+
+export const horses = [
+  {name:'Apollo', breed:'Dutch Warmblood', coat:'bay', color:'#145953', speed:78, power:91, agility:84},
+  {name:'Luna', breed:'Holsteiner', coat:'grey', color:'#285496', speed:71, power:99, agility:78},
+  {name:'Ember', breed:'Selle Français', coat:'chestnut', color:'#144751', speed:98, power:78, agility:72},
+  {name:'Onyx', breed:'Hanoverian', coat:'black', color:'#811f39', speed:85, power:73, agility:98},
+  {name:'Solstice', breed:'Irish Sport Horse', coat:'palomino', color:'#30265c', speed:90, power:86, agility:76},
+  {name:'Domino', breed:'Pinto Warmblood', coat:'pinto', color:'#813052', speed:74, power:85, agility:94}
+]
+export const limit = 72
+export const start = {x:-31,z:51,dir:0}
+
+function post(x,z,degrees,height,spread=0) {
+  const dir=degrees*PI/180
+  return {x,z,dir,height,spread,dx:sin(dir),dz:-cos(dir)}
+}
+
+// Cubic arcs meet each fence head on. The turn to 11 is a rollback.
+export const course = [
+  post(-31,24,0,1.5), post(-31,-11,0,1.5,1.35),
+  post(-20,-42,50,1.55), post(12,-47,105,1.5,1.6),
+  post(31,-21,180,1.55), post(31,13,180,1.55,1.65),
+  post(21,43,230,1.6), post(-9,44,310,1.5,1.65),
+  post(-11,14,0,1.55), post(-11,-17,0,1.55,1.5),
+  post(10,-17,180,1.6), post(10,13,180,1.6,1.75)
+].map((p,i)=>({...p,number:i+1}))
+
+export const lines=course.map((b,i)=>{
+  const a=course[i-1]||start
+  const handle=i===10 ? 25 : hypot(b.x-a.x,b.z-a.z)*.415
+  const points=[]
+  let length=0
+  for(let j=0;j<=100;j++){
+    const t=j/100,s=1-t
+    const p=3*s*s*t*handle, q=3*s*t*t*handle, r=t*t*(3-2*t)
+    const x=a.x*(1-r)+b.x*r+p*sin(a.dir)-q*b.dx
+    const z=a.z*(1-r)+b.z*r-p*cos(a.dir)-q*b.dz
+    const last=points[j-1]
+    if(last){
+      length+=hypot(x-last.x,z-last.z)
+      last.dir=atan2(x-last.x,last.z-z)
+    }
+    points.push({x,z,dir:b.dir,d:length})
+  }
+  return {points,length}
+})
+export function atDistance(line,d) {
+  let i=0
+  while(i<100 && line.points[i].d<d) i++
+  return line.points[i]
+}
+export function guidance(r) {
+  const line=lines[Math.min(r.next,course.length-1)]
+  let nearest=line.points[0],sq=Infinity
+  for(const pt of line.points) {
+    const n=(pt.x-r.x)**2+(pt.z-r.z)**2
+    if(n<sq){sq=n;nearest=pt}
+  }
+  const aim=atDistance(line,nearest.d+clamp(r.speed*.93,4.6,7.1))
+  return {nearest,aim,away:Math.sqrt(sq),heading:atan2(aim.x-r.x,r.z-aim.z)}
+}
+
+export function approach(r, f=course[r.next]) {
+  if(!f) return null
+  const x=f.x-r.x, z=f.z-r.z
+  const distance=x*f.dx+z*f.dz
+  const side=x*f.dz-z*f.dx
+  const heading=angle(r.dir-f.dir)
+  const aligned=cos(heading)>.67 && abs(side+distance*Math.tan(heading))<2.1
+  const speed=r.speed, power=(r.horse.power-70)/30
+  const ideal=clamp(speed*.55,2.65,4.7)+f.spread*.12
+  const tolerance=1.48 + .53*power - f.spread*.115 - (f.height-1.50)*1.1
+  const early=ideal+tolerance, late=max(ideal-tolerance,.47+f.spread*.5+speed*.15)
+  const pace=speed>7.65+power*.55 ? 'Too fast' : speed<4.95-power*.4 ? 'Too slow' : ''
+  const ready=aligned && !pace && distance<=early && distance>=late
+  return {distance,side,aligned,heading,ideal,early,late,pace,ready}
+}
+
+export function newRound(horse) {
+  return {horse,...start,speed:0,turn:0,time:0,phase:0,next:0,rails:0,runouts:0,
+    flight:null,air:0,altitude:0,done:false,recover:0,finish:0,lastJump:-2,scoredAt:0}
+}
+export const timeFaults = time => max(0,Math.ceil(time-limit))
+export const faults = r => (r.rails+r.runouts)*4+timeFaults(r.time)
+
+export function takeoff(r) {
+  if(r.flight||r.done||r.finish||r.recover||r.time-r.lastJump<1.18) return false
+  const a=approach(r)
+  let error=a.pace
+  if(!error) {
+    if(a.distance>a.early) error='Too early'
+    else if(a.distance<a.late) error='Too late'
+  }
+  const duration=error?1.1:clamp(1.1+(a.distance-a.ideal)/r.speed,.96,1.32)
+  r.flight={elapsed:0,duration,number:r.next,error,
+    peak:(error ? .80 : 1.21)+(r.horse.power-70)*.005}
+  r.lastJump=r.time
+  return true
+}
+
+// A missed approach is reridden. Shortcuts cannot skip a fence.
+export function returnToLine(r,emit,reason='Off course') {
+  if(r.recover||r.finish||r.done) return
+  r.runouts++
+  r.recover=1.1
+  r.speed=0
+  r.turn=0
+  r.flight=null
+  r.altitude=r.air=0
+  emit('miss',reason)
+}
+function stepFlight(r,dt,emit) {
+  if(!r.flight) return
+  const j=r.flight
+  j.elapsed+=dt
+  const t=clamp(j.elapsed/j.duration,0,1)
+  r.air=t
+  r.altitude=4*j.peak*t*(1-t)
+  if(t>=1) {
+    r.flight=null
+    r.air=0
+    emit('land')
+  }
+}
+
+// Fixed small steps keep plane crossings and jump contacts stable on slow devices.
+export function step(r,dt,input,emit=()=>{}) {
+  if(r.done) return
+  if(r.finish) {
+    r.finish+=dt
+    r.speed=max(0,r.speed-3*dt)
+    r.x+=sin(r.dir)*r.speed*dt
+    r.z-=cos(r.dir)*r.speed*dt
+    r.phase+=dt*r.speed/4.1
+    stepFlight(r,dt,emit)
+    if(r.finish>=1.5) {r.done=true;emit('end')}
+    return
+  }
+  r.time+=dt
+  if(r.recover>0) {
+    if(r.recover>.62 && r.recover-dt<=.62) {
+      const f=course[r.next]
+      r.x=f.x-f.dx*15
+      r.z=f.z-f.dz*15
+      r.dir=f.dir
+      emit('reset')
+    }
+    r.recover=max(0,r.recover-dt)
+    return
+  }
+  const g=guidance(r),f=course[r.next],prev=approach(r)
+  const steer=input.x, pace=input.y
+  const gain=(r.horse.agility-70)/30
+  const speed=(r.horse.speed-70)/30
+  const canter=6.33+speed*.70
+  const target=canter + (pace>0?pace*(2.9+speed*.36):pace*3.15) - abs(steer)*.72
+  const velocity=target>r.speed?3.9:5.5
+  if(!r.flight) r.speed+=clamp(target-r.speed,-velocity*dt,velocity*dt)
+  const error=angle(g.heading-r.dir)
+  const rate=1.58+gain*.43-max(0,r.speed-6)*.11
+  let turn=steer*rate
+  // Soft rein assist catches small drift, leaving the rider in charge of turns.
+  if(abs(steer)<.16 && abs(error)<.60 && g.away<5.5) {
+    turn+=clamp(error*2.6,-.21,.21)
+  }
+  if(prev.distance>0 && prev.distance<8.5 && abs(prev.side)<2.25 &&
+      abs(prev.heading)<.55 && abs(steer)<.44 && !r.flight) {
+    turn=clamp((atan2(-prev.side,max(2.6,prev.distance))-prev.heading)*4,-1.16,1.16)
+  }
+  if(r.flight) turn*=.09
+  r.turn+=(turn-r.turn)*(1-Math.exp(-dt*(r.flight?24:12)))
+  r.dir=angle(r.dir+r.turn*dt)
+  r.x+=sin(r.dir)*r.speed*dt
+  r.z-=cos(r.dir)*r.speed*dt
+  r.phase+=dt*r.speed/(3.85+.10*(r.speed-4))
+  stepFlight(r,dt,emit)
+  const now=approach(r)
+  // Commit once the forelegs reach the front rail.
+  // Without a cue the horse still tries to scramble over the lower rails.
+  // The rushed effort always knocks the top pole and costs four faults.
+  if(!r.flight && now.distance<=1.52+f.spread*.5 && now.distance>.47+f.spread*.5 &&
+      Math.abs(now.side)<1.95 && Math.abs(now.heading)<.7 && now.distance<=now.late-.42){
+    r.flight={elapsed:0,duration:.77,number:r.next,peak:.88,
+      error:r.time-r.lastJump<1.6?'Too early':'No jump'}
+  }
+  const contact=.47+f.spread*.5
+  if(prev.distance>contact && now.distance<=contact && abs(now.side)<4.0){
+    const offset=now.side+contact*Math.tan(now.heading)
+    if(abs(offset)>1.92 || abs(now.heading)>.87) {
+      returnToLine(r,emit,'Run-out')
+      return
+    }
+    let why=''
+    if(!r.flight||r.flight.number!==r.next) why=r.time-r.lastJump<1.6?'Too early':'No jump'
+    else why=r.flight.error
+    if(abs(now.heading)>.62) why='Bad angle'
+    if(why){r.rails++;emit('rail',why,r.next,offset/2)}
+    else emit('clear',null,r.next)
+    r.next++
+    r.scoredAt=r.time
+    if(r.next===course.length) r.finish=.001
+    return
+  }
+  if(abs(r.x)>43.8 || abs(r.z)>62.8) returnToLine(r,emit,'Arena boundary')
+  else if(g.away>10 || (g.nearest.d>lines[r.next].length-6 && now.distance<contact-.1))
+    returnToLine(r,emit,'Missed fence')
+  else if(r.time-r.scoredAt>1.1) {
+    for(const other of course) {
+      if(other===f) continue
+      const x=other.x-r.x,z=other.z-r.z
+      if(abs(x*other.dx+z*other.dz)<.9+other.spread/2 && abs(x*other.dz-z*other.dx)<3.1) {
+        returnToLine(r,emit,'Wrong fence')
+        return
+      }
+    }
+  }
+}
+
+const entries=[
+  ['Sofia Rossi','Valentino'],['James Hart','Redford'],['Amélie Laurent','Bijou'],
+  ['Felix Müller','Carlito'],['Maya Lewis','Caspian'],['Tess de Vries','Jasper'],
+  ['Eva Ruiz','Santana'],['Nora Walsh','Clifford'],['Jonas Berg','Viking'],
+  ['Leo Costa','Cortado'],['Lily Evans','Magnolia']
+]
+
+export function standings(r,random=Math.random) {
+  const board=entries.map(([rider,horse],i)=>{
+    const time=Math.round((58.5+random()*10+i*.47)*100)/100
+    const dropped=i<2?0:Math.floor(random()*3+i/6)
+    return {rider,horse,time,faults:4*dropped+timeFaults(time)}
+  })
+  board.push({rider:'You',horse:r.horse.name,you:true,time:r.time,faults:faults(r)})
+  return board.sort((a,b)=>a.faults-b.faults || a.time-b.time)
+}
