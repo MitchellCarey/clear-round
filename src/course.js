@@ -75,14 +75,16 @@ export function approach(r, f=course[r.next]) {
   const heading=angle(r.dir-f.dir)
   const aligned=cos(heading)>.67 && abs(side+distance*Math.tan(heading))<2.1
   const speed=r.speed, power=(r.horse.power-70)/30
-  const ideal=clamp(speed*.58,2.75,5.10)+f.spread*.12
+  const forward=speed*cos(heading)
+  const ideal=clamp(forward*.61,2.75,5.25)+f.spread*.12
   // Match the timing window to the new canter, including a little more
   // room for forward riders on powerful horses over wide oxers.
   const tolerance=1.61 + .68*power - f.spread*.115 - (f.height-1.50)*1.1
-  const early=ideal+tolerance, late=max(ideal-tolerance,.47+f.spread*.5+speed*.15)
-  const pace=speed>8.18+power*.66 ? 'Too fast' : speed<5.13-power*.38 ? 'Too slow' : ''
+  // Leave room to fold the forelegs before the first pole of a spread.
+  const early=ideal+tolerance, late=max(ideal-tolerance,.89+f.spread*.5+forward*.20)
+  const pace=speed>8.18+power*.66 ? 'Too fast' : forward<5.13-power*.38+f.spread*.48 ? 'Too slow' : ''
   const ready=aligned && !pace && distance<=early && distance>=late
-  return {distance,side,aligned,heading,ideal,early,late,pace,ready}
+  return {distance,side,aligned,heading,forward,ideal,early,late,pace,ready}
 }
 
 export function newRound(horse) {
@@ -100,9 +102,13 @@ export function takeoff(r) {
     if(a.distance>a.early) error='Too early'
     else if(a.distance<a.late) error='Too late'
   }
-  const duration=error?1.1:clamp(1.16+(a.distance-a.ideal)/r.speed,.98,1.38)
+  // The back feet trail the saddle. Leave enough flight beyond the far
+  // pole even on a collected canter or a diagonal approach to an oxer.
+  const spread=course[r.next].spread
+  const landing=max(a.forward*.61+spread*.16,2.75+spread*.73)
+  const duration=error?1.1:clamp((a.distance+landing)/a.forward,1.02,1.72)
   r.flight={elapsed:0,duration,number:r.next,error,
-    peak:(error ? .88 : 1.41)+(r.horse.power-70)*.005}
+    peak:(error ? .88 : 1.81)+(r.horse.power-70)*.005}
   r.lastJump=r.time
   return true
 }
@@ -128,6 +134,8 @@ function stepFlight(r,dt,emit) {
   if(t>=1) {
     r.flight=null
     r.air=0
+    // Resume on the leading forefoot, regardless of the last stride before takeoff.
+    r.phase=Math.floor(r.phase)+.344
     emit('land')
   }
 }
@@ -137,7 +145,7 @@ export function step(r,dt,input,emit=()=>{}) {
   if(r.done) return
   if(r.finish) {
     r.finish+=dt
-    r.speed=max(0,r.speed-3*dt)
+    if(!r.flight) r.speed=max(0,r.speed-3*dt)
     r.x+=sin(r.dir)*r.speed*dt
     r.z-=cos(r.dir)*r.speed*dt
     r.phase+=dt*r.speed/4.1

@@ -21,18 +21,32 @@ test('six starters are available, locked horses cannot race, winning is rewarded
   assert.equal(stable.award(round,1),0)
   assert.equal(stable.balance,prize)
 })
+test('new and returning players start in chase view without losing their stable',()=>{
+  const storage=store()
+  assert.equal(createStable(storage).saddle,false)
+  storage().setItem('clear-round.stable.v1',JSON.stringify({
+    balance:prize,owned:[saffron.name],mount:saffron.name,saddle:true
+  }))
+  const back=createStable(storage)
+  assert.equal(back.saddle,false)
+  assert.equal(back.balance,prize)
+  assert.ok(back.owns(saffron))
+  assert.equal(back.mount,horses.indexOf(saffron))
+})
 test('prize money, unlocked horses, choice and camera survive reload',()=>{
   const storage=store()
   const stable=createStable(storage)
-  stable.setCamera(false)
+  stable.setCamera(true)
   stable.award({done:true},1)
   const back=createStable(storage)
-  assert.equal(back.saddle,false)
+  assert.equal(back.saddle,true)
+  back.setCamera(false)
   assert.equal(back.balance,prize)
   assert.equal(back.buy(sterling),false)
   assert.equal(back.buy(saffron),true)
   assert.equal(back.balance,0)
   const next=createStable(storage)
+  assert.equal(next.saddle,false)
   assert.equal(next.owns(saffron),true)
   assert.equal(next.mount,horses.indexOf(saffron))
   for(let i=0;i<5;i++) next.award({done:true},1)
@@ -56,8 +70,12 @@ test('every horse can jump higher at the faster default canter without overspeed
     assert.ok(r.speed>7)
     assert.ok(approach(r).ready)
     assert.ok(takeoff(r))
-    assert.ok(r.flight.peak>=1.41)
-    while(r.flight) step(r,1/120,{x:0,y:0})
+    let apex=0
+    while(r.flight) {
+      step(r,1/120,{x:0,y:0})
+      apex=Math.max(apex,r.altitude)
+    }
+    assert.ok(apex>=1.81)
     assert.equal(r.next,1)
     assert.equal(r.rails,0)
   }

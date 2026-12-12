@@ -23,9 +23,11 @@ try {
   await page.tap('#nextHorse')
   assert.equal(await page.locator('#name').textContent(), 'Luna')
   await page.tap('#start')
-  await page.tap('#cameraMode')
   assert.equal(await page.locator('#cameraMode').getAttribute('aria-label'),'Switch to rider view')
   await page.tap('#cameraMode')
+  assert.equal(await page.locator('#cameraMode').getAttribute('aria-label'),'Switch to chase camera')
+  await page.tap('#cameraMode')
+  assert.equal(await page.locator('#cameraMode').getAttribute('aria-label'),'Switch to rider view')
   // Observe readiness every rendered frame. Locator polling can miss most
   // of the timing window on the software GPU.
   await page.waitForFunction(() => document.querySelector('#jump').classList.contains('ready'))

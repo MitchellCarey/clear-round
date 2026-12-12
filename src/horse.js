@@ -29,7 +29,18 @@ const sides=[-1,1];
 // Merge the lighting across overlapping muscles in the bind pose. A small
 // sagittal texture gives greys and piebalds markings that follow the skin.
 function finishCoat(geo,material,skin,face,fibres,C) {
-  const {normal,position,color}=geo.attributes;
+  const {position,color}=geo.attributes;
+  // The two sides of the croup meet in a shallow furrow running into the
+  // dock. Shape both the barrel and the animated thighs in the same space.
+  for(const i of skin) {
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+    const rump=smoothstep(z,.38,.88)*smoothstep(y,.84,1.23);
+    const centre=Math.exp(-x*x/.005);
+    position.setZ(i,z+(.023-.091*centre)*rump);
+    position.setY(i,y+(.017-.036*centre)*smoothstep(z,.49,.67)*smoothstep(y,1.34,1.58));
+  }
+  geo.computeVertexNormals();
+  const {normal}=geo.attributes;
   const original=normal.array.slice();
   const uv=new Float32Array(position.count*2);
   const dark=new Color(C.dark),base=new Color(C.body),shine=new Color(C.shine);
@@ -37,34 +48,63 @@ function finishCoat(geo,material,skin,face,fibres,C) {
   // Bind vertices occupy a narrow ribbon. Sort it once along the back
   // so neighbouring muscle sections can be blended in a local window.
   skin.sort((a,b)=>position.getZ(a)-position.getZ(b));
-  let first=0;
+  // A ridge is a rounded band along a sloping muscle. Accumulate the
+  // surface gradient for lighting and a softer tint for the recesses.
+  let first=0, tint;
+  function ridge(y,z,slope,length,width,lift) {
+    const h=(p.y-y)/length, d=(p.z-z-slope*(p.y-y))/width;
+    const weight=lift*Math.exp(-h*h-d*d);
+    n.z+=weight*d;
+    n.y+=weight*(h*width/length-slope*d);
+    tint+=weight*(lift>0?.32:.65);
+  }
   for(const i of skin) {
     p.fromBufferAttribute(position,i);
     n.set(0,0,0);
-    while(position.getZ(skin[first])<p.z-.135) first++;
-    for(let k=first;k<skin.length && position.getZ(skin[k])<p.z+.135;k++) {
+    const radius=.056+.067*smoothstep(p.y,.64,1.13);
+    while(position.getZ(skin[first])<p.z-.123) first++;
+    for(let k=first;k<skin.length && position.getZ(skin[k])<p.z+.123;k++) {
       const j=skin[k];
       q.fromBufferAttribute(position,j);
       const d=q.distanceToSquared(p);
-      if(d<.018) n.addScaledVector(q.fromArray(original,j*3),(.018-d)**2);
+      if(d<radius*radius) n.addScaledVector(q.fromArray(original,j*3),(radius*radius-d)**2);
     }
     n.normalize();
-    // Two faint hollows define the shoulder blade and the hamstring.
-    const scapula=Math.exp(-((p.y-1.24)**2/.078+(p.z+.51-.46*(p.y-1.24))**2/.0038));
-    const haunch=Math.exp(-((p.y-1.23)**2/.071+(p.z-.682-.38*(p.y-1.23))**2/.003));
-    const throat=Math.exp(-((p.y-1.643)**2/.096+(p.z+.822+.53*(p.y-1.643))**2/.0016));
-    n.z-=.17*scapula-.18*haunch-.12*throat;
+    tint=1;
+    const side=smoothstep(Math.abs(n.x),.17,.86);
+    if(p.z<0) {
+      ridge(1.30,-.604,.57,.218,.093,.46*side);
+      ridge(1.186,-.541,.64,.181,.044,-.35*side);
+      ridge(1.113,-.482,-.27,.173,.072,.40*side);
+      ridge(.86,-.56,.16,.11,.044,.49*side);
+      ridge(1.573,-.798,-.61,.28,.036,-.31*side);
+      ridge(1.731,-.812,-.82,.234,.077,.38*side);
+    } else {
+      ridge(1.35,.62,.19,.196,.138,.49*side);
+      ridge(1.164,.463,.47,.185,.062,-.37*side);
+      ridge(1.091,.704,.52,.204,.051,-.33*side);
+      ridge(1.14,.834,.42,.205,.077,.42*side);
+      ridge(.828,.503,-.92,.142,.089,.46*side);
+      ridge(1.092,.323,.27,.173,.087,-.27*side);
+      const rump=smoothstep(p.z,.71,.957);
+      const groove=Math.exp(-p.x*p.x/.006)*rump;
+      n.x-=.49*groove*p.x/.073;
+      tint-=.56*groove;
+    }
     n.normalize().toArray(normal.array,i*3);
-    const warmth=.5+.5*sin(5.5*p.y-2*p.z);
-    const brightness=smoothstep(p.y,.82,1.48)*(.55+.45*warmth);
-    c.copy(base).lerp(dark,1-smoothstep(p.y,.63,1.23)).lerp(shine,.4*brightness);
+    const warmth=.5+.5*sin(7.5*p.y-2*p.z);
+    const brightness=smoothstep(p.y,.82,1.48)*(.32+.68*warmth);
+    c.copy(base).lerp(dark,1-smoothstep(p.y,.72,1.31)).lerp(shine,.34*brightness);
+    c.lerp(dark,.41*smoothstep(p.y,1.35,1.62)+.20*(1-side));
     if(C===coats.pinto) c.set(white);
     const fill=C===coats.pinto?smoothstep(p.y,.57,.66):smoothstep(p.y,.66,.91);
     c.lerp(qColor.fromBufferAttribute(color,i),1-fill);
-    c.multiplyScalar(1+Math.min(0,n.y*.33)-.1*scapula-.07*haunch-.11*throat);
+    const occlusion=1-.34*(1-smoothstep(Math.abs(p.x),.02,.186))*(1-smoothstep(p.y,.92,1.28));
+    c.multiplyScalar((1+Math.min(0,n.y*.38))*occlusion*tint);
     c.toArray(color.array,i*3);
     uv[i*2]=.14+.86*(p.z+1.12)/2.2;
-    uv[i*2+1]=p.y/2.2;
+    // Clamp below the knee so interpolation never samples the hair strip.
+    uv[i*2+1]=Math.max(p.y,.36)/2.2;
   }
   for(const i of face){
     p.fromBufferAttribute(position,i);
@@ -110,18 +150,23 @@ function finishCoat(geo,material,skin,face,fibres,C) {
     } else if(C===coats.roan && u/size>=.14) {
       const speck=next()**1.45;
       const depth=smoothstep(z,-1.0,-.52)*smoothstep(y,.54,1.07);
-      const tone=lerp(.24,.36+.64*speck,depth);
+      const tone=lerp(1,lerp(.24,.36+.64*speck,depth),smoothstep(y,.4,.56));
       c.setRGB(tone,tone,tone);
     } else {
-      const grain=.95+.03*sin(y*15+cos(z*16))*cos(z*9-y*7);
+      // Subtle dapple under the short coat. Break up the pattern in both
+      // directions so it doesn't read as a grid over the flank.
+      const h=y+.013*cos(38*z-9*y), w=z+.018*sin(44*y+12*z);
+      const spots=sin(112*h+1.7*cos(52*w))+cos(97*w+sin(64*h));
+      const grain=.86+.05*sin(y*15+cos(z*16))*cos(z*9-y*7)
+        +.12*smoothstep(spots,-.31,1.94)*smoothstep(z,-.81,.14)*smoothstep(y,.82,1.14);
       c.setRGB(grain,grain,grain);
     }
     const fibre=.84+.16*next();
     c.multiplyScalar(fibre);
     if(u<8&&v<8) c.setRGB(1,1,1);
-    pixels[i]=Math.round(c.r*255);
-    pixels[i+1]=Math.round(c.g*255);
-    pixels[i+2]=Math.round(c.b*255);
+    pixels[i]=Math.min(255,Math.round(c.r*255));
+    pixels[i+1]=Math.min(255,Math.round(c.g*255));
+    pixels[i+2]=Math.min(255,Math.round(c.b*255));
     pixels[i+3]=255;
   }
   const map=new DataTexture(pixels,size,size);
@@ -237,8 +282,7 @@ function sculpt(C) {
     geo.setAttribute('color',new Float32BufferAttribute(colors,3));
     geo.setAttribute('skinIndex',new Uint16BufferAttribute(joints,4));
     geo.setAttribute('skinWeight',new Float32BufferAttribute(weights,4));
-    geo.computeVertexNormals();
-    const material=new MeshStandardMaterial({vertexColors:true,roughness:.47});
+    const material=new MeshStandardMaterial({vertexColors:true,roughness:.427});
     finishCoat(geo,material,skin,face,fibres,C);
     const mesh=new SkinnedMesh(geo,material);
     mesh.name='Sport horse';
@@ -260,19 +304,20 @@ function buildBody(model,C,spine,neck,pov) {
     [-.854,1.29,1.15,.081],[-.809,1.41,1.035,.18],[-.727,1.50,.975,.246],
     [-.59,1.577,.932,.28],[-.47,1.643,.899,.296],[-.39,1.658,.886,.294],
     [-.25,1.604,.866,.312],[-.09,1.565,.848,.333],[.10,1.56,.848,.343],
-    [.27,1.578,.873,.326],[.404,1.595,.918,.302],[.54,1.619,.957,.32],
-    [.686,1.61,1.018,.317],[.821,1.567,1.066,.271],[.91,1.491,1.13,.209],
-    [.969,1.393,1.208,.117],[.971,1.327,1.298,.039]
+    [.27,1.578,.877,.326],[.404,1.595,.956,.292],[.54,1.618,1.041,.31],
+    [.686,1.61,1.107,.321],[.808,1.569,1.186,.269],[.875,1.528,1.24,.209],
+    [.931,1.46,1.312,.127],[.942,1.414,1.385,.042]
   ];
-  loft(profile(barrel).map(([z,top,bottom,r])=>[0,(top+bottom)/2,z,r,(top-bottom)/2]),body,spine,30,'z',
+  loft(profile(barrel).map(([z,top,bottom,r])=>[0,(top+bottom)/2,z,r,(top-bottom)/2]),body,spine,36,'z',
     (v,c,i,j,s,t)=>{
       v.x*=1-.135*t-.13*t*t;
       if(i<=12) v.x*=1-.155*t;
+      v.x*=1+.23*t*smoothstep(v.z,.47,.665);
     });
   const crest=[
-    [1.037,-.744,1.60,-.227,.204,.06],[1.06,-.80,1.631,-.356,.23,.15],
-    [1.119,-.847,1.702,-.492,.222,.32],[1.246,-.884,1.797,-.577,.199,.51],
-    [1.396,-.89,1.885,-.65,.173,.73],[1.524,-.923,1.963,-.729,.147,.90],
+    [1.037,-.733,1.60,-.227,.14,.06],[1.068,-.785,1.631,-.356,.194,.15],
+    [1.142,-.827,1.702,-.492,.198,.32],[1.246,-.862,1.797,-.577,.19,.51],
+    [1.396,-.859,1.885,-.65,.168,.73],[1.524,-.881,1.963,-.729,.145,.90],
     [1.63,-.97,2.023,-.81,.132,1],[1.725,-1.008,2.056,-.896,.112,1],
     [1.82,-1.045,2.073,-.969,.10,1],[1.90,-1.061,2.045,-1.05,.078,1]
   ];
@@ -290,21 +335,22 @@ function buildBody(model,C,spine,neck,pov) {
     const [,,hi,r,w,k]=crestline[j];
     const side=-1;
     const tilt=.5+.5*sin(7.83*j);
-    const length=(.12+.094*tilt)*smoothstep(j,0,9)+.034;
-    const spread=.087+.058*tilt;
-    const lock=mix(hair,glint,.07+.17*tilt);
+    const length=(.146+.043*tilt+.021*sin(j*.54))*smoothstep(j,0,9)+.025;
+    const spread=.087+.035*tilt+.018*sin(j*.37);
+    const lock=mix(hair,glint,.055+.34*tilt);
     const angle=.006*sin(9.7*j);
     const line=profile([[0,hi-.024,r-.014,.018,.021],
       [side*.015,hi+.023+angle,r,.017,.027],
       [side*.05,hi+.018+angle,r+.038,.017,.026],
       [side*.081,hi-.016,r+spread*.55,.014,.028],
-      [side*w*.74,hi-length*.54,r+spread*.89,.013,.019],
-      [side*w*1.04,hi-length,r+spread,.0008,.002]]);
+      [side*(.025+w*.67),hi-length*.54,r+spread*.89,.013,.019],
+      [side*(.016+w*.94),hi-length*.83,r+spread,.006,.011],
+      [side*w*1.04,hi-length,r+spread+.028*tilt,.00035,.0006]]);
     const strands=line.map(([x,y,z,h,b],i)=>[x,y,z,h,b,shade(lock,.84+.27*sin(i*.68)),
       [spine,neck,Math.max(0,k-.018*i)]]);
-    cord(strands,.026,hair,neck,6);
+    cord(strands,.026,hair,neck,5);
     const wisp=strands.slice(1).map(([x,y,z,h,b,col,joint],i)=>
-      [x+side*h*1.05,y+b*.76-.006*cos(i+j),z+.011*sin(j),.0024-i*.00022,.003,mix(hair,glint,.42*tilt),joint]);
+      [x+side*h*1.05,y+b*.76-.006*cos(i+j),z+.011*sin(j),.0024-i*.00019,.002,mix(hair,glint,.68*tilt),joint]);
     cord(wisp,.002,hair,neck,4);
     if(!pov || j<4) continue;
     // The close camera can resolve fine fibres sweeping back from the
@@ -378,13 +424,16 @@ function buildHead(model,C,H,ears,tack) {
   const faceRows=face.map(([y,z,w,d])=>[0,y,z,w,d,body,H,chin]);
   model.faceRegion(true);
   loft(faceRows,body,H,48,'y',(v,c,i,j,s,t)=>{
-    const cheek=Math.exp(-((v.y-1.782)**2/.012+(v.z+1.078)**2/.006));
-    const canal=Math.exp(-((v.y-1.868)**2/.003+(v.z+1.208)**2/.002));
-    const brow=Math.exp(-((v.y-1.961)**2/.001+(v.z+1.184)**2/.003));
-    v.x*=1+.071*cheek-.094*canal+.078*brow;
-    if(t<0) v.y-=.054*smoothstep(i,17,24)*(1-smoothstep(i,25,31))*(-t);
-    c.lerp(new Color(dark),.25*(1-t)+.16*canal);
-    c.lerp(new Color(shine),Math.max(0,t)*.11+.17*cheek+.14*brow);
+    const cheek=Math.exp(-((v.y-1.801)**2/.006+(v.z+1.076)**2/.005));
+    const crest=Math.exp(-((v.y-1.872)**2/.005+(v.z+1.18-1.07*(v.y-1.872))**2/.0015));
+    const canal=Math.exp(-((v.y-1.818)**2/.006+(v.z+1.179-.95*(v.y-1.818))**2/.0019));
+    const brow=Math.exp(-((v.y-1.969)**2/.00086+(v.z+1.184)**2/.003));
+    const eye=Math.exp(-((v.y-1.934)**2/.0016+(v.z+1.189)**2/.0033));
+    v.x*=1+.092*cheek-.116*canal+.108*brow+.085*crest-.034*eye;
+    if(t<0) v.y-=.074*smoothstep(i,17,24)*(1-smoothstep(i,25,31))*(-t);
+    c.lerp(new Color(dark),.26*(1-t)+.39*canal);
+    c.lerp(new Color(shine),Math.max(0,t)*.09+.12*cheek+.17*brow+.13*crest);
+    c.lerp(new Color(nose),.91*eye);
     const mouth=1-smoothstep(face[i][0]-.01*t,1.58,1.73);
     c.lerp(new Color(nose),mouth);
     c.multiplyScalar(1+(.1*cos(t*3)-.14)*(1-t*t));
@@ -409,29 +458,51 @@ function buildHead(model,C,H,ears,tack) {
     },H);
   }
   for(const s of sides) {
-    // Small, dark almond eyes. A ruddy iris rim echoes the directional catchlight.
-    const orbit=mix(body,dark,C===coats.roan?.91:.39);
-    oval([s*.102,1.932,-1.184],.029,.035,.05,orbit,H,18,9,.22);
-    oval([s*.124,1.934,-1.19],.014,.024,.034,0x261923,H,16,9,.28);
-    oval([s*.13,1.933,-1.195],.011,.019,.026,0x693819,H,15,8,.17);
-    oval([s*.133,1.935,-1.197],.01,.014,.024,0x140e14,H,16,8,.16);
-    oval([s*.142,1.941,-1.204],.0025,.0035,.005,0xfff8f5,H,8,4);
-    oval([s*.142,1.939,-1.196],.001,.0019,.0015,0xadd5ff,H,6,4);
-    cord([[s*.125,1.94,-1.154,.003],[s*.134,1.952,-1.171,.005],
-      [s*.135,1.955,-1.19,.005],[s*.13,1.951,-1.21,.005],[s*.115,1.934,-1.226,.0025]],.004,jet,H,8);
-    cord([[s*.122,1.94,-1.154,.003],[s*.136,1.923,-1.181,.004],
-      [s*.13,1.915,-1.199,.004],[s*.115,1.918,-1.22,.001]],.003,orbit,H,6);
+    // Curve the eyelids and cornea together over the sloping sockets.
+    const eyePoint=(u,v)=>{
+      const span=1-u*u;
+      const y=.005*u+.015*v*span**.72;
+      const x=.124+.016*u-.24*y+span*(.006+.005*(1-v*v));
+      return [s*x,1.934+y,-1.19+.030*u];
+    };
+    model.sheet(8,16,(t,f)=>{
+      const u=s*(2*f-1), v=2*t-1;
+      const iris=mix(0x120f13,0x714122,smoothstep(-v,.16,.94));
+      return [eyePoint(u,v),iris.lerp(new Color(0x0b080c),smoothstep(Math.abs(u),.34,.8))];
+    },H);
+    for(const lid of sides) {
+      cord(Array.from({length:13},(_,j)=>{
+        const u=j/6-1;
+        return [...eyePoint(u,lid),.0019+(lid>0?.0028:.0018)*(1-u*u)];
+      }),.003,lid>0?jet:mix(nose,jet,.47),H,6);
+    }
+    oval(eyePoint(-.23,.38),.0023,.0026,.0033,0xfff8f5,H,8,4);
+    oval(eyePoint(-.04,.31),.0014,.0011,.0013,0xadd5ff,H,6,4);
     for(let j=0;j<5;j++) {
-      const x=.128+.007*sin(.66*j);
-      cord([[s*x,1.951,-1.165-j*.01,.0018],[s*(x+.008),1.955,-1.167-j*.01,.001],
-        [s*(x+.013),1.957,-1.169-j*.01,.0002]],.001,jet,H,4);
+      const [x,y,z]=eyePoint(.56-.28*j,1);
+      cord([[x,y,z,.0014],[x+s*.007,y+.003,z-.001,.001],
+        [x+s*.011,y+.004,z-.003,.0002]],.001,jet,H,4);
     }
     // A soft muzzle with a curved alar rim around the nostril and parted lips.
-    oval([s*.070,1.613,-1.414],.026,.038,.035,shade(nose,.81),H,15,9,.46);
-    oval([s*.08,1.617,-1.426],.015,.027,.021,0x0d090b,H,14,8,.39);
-    cord([[s*.083,1.588,-1.423,.002],[s*.096,1.602,-1.417,.005],
-      [s*.097,1.623,-1.419,.006],[s*.089,1.642,-1.425,.006],
-      [s*.079,1.644,-1.439,.005],[s*.065,1.63,-1.45,.003]],.004,shade(nose,1.4),H,7);
+    const alar=(u,v)=>{
+      const w=.016*(1-.24*v)*u*(1-v*v)**.52;
+      return [s*(.076+w-.007*v),1.615+.028*v,-1.427+w-.002*v];
+    };
+    model.sheet(3,28,(t,f)=>{
+      const a=s*TAU*f;
+      const [x,y,z]=alar(Math.sign(sin(a)),cos(a));
+      const r=.024*t;
+      const flare=.011*t;
+      return [[x+s*(flare*sin(a)-r),y+flare*cos(a),z+flare*sin(a)+r],shade(nose,1.22-.48*t)];
+    },H);
+    model.sheet(12,7,(t,u)=>[alar(s*(2*u-1),2*t-1),mix(0x0d090b,nose,.31*(1-t))],H);
+    for(const rim of sides) {
+      const arc=Array.from({length:13},(_,j)=>{
+        const v=j/6-1, [x,y,z]=alar(rim,v);
+        return [x-s*.001,y,z+.003,.002+(.0035+.001*rim)*(1-v*v)];
+      });
+      cord(arc,.004,shade(nose,rim>0?1.28:.74),H,7);
+    }
     cord([[s*.074,1.536,-1.329,.002],[s*.094,1.541,-1.349,.003],
       [s*.086,1.551,-1.4,.003],[s*.064,1.566,-1.432,.0025],
       [s*.037,1.573,-1.442,.0025],[0,1.574,-1.45,.002]],.003,jet,H,6);
@@ -472,7 +543,7 @@ function buildHead(model,C,H,ears,tack) {
     cord(profile(sidepiece),.009,leather,H,8);
     cord(profile(sidepiece).map(([x,y,z])=>[x+s*.007,y,z+.003]),.00145,trim,H,5);
     cord(profile([[s*.135,1.952,-1.07],[s*.161,1.84,-1.03],[s*.138,1.756,-1.024],
-      [s*.104,1.711,-.998],[0,1.695,-1.005]]),.007,leather,H,6);
+      [s*.106,1.704,-.998],[s*.067,1.685,-1.002],[0,1.68,-1.005]]),.007,leather,H,6);
     const brow=profile([[s*.135,1.967,-1.064],[s*.127,1.99,-1.124],[s*.103,2.014,-1.18],
       [s*.068,2.034,-1.196],[0,2.04,-1.207]],3);
     cord(brow,.01,leather,H,8);
@@ -508,55 +579,85 @@ function buildHead(model,C,H,ears,tack) {
 function buildLeg(model,C,spine,s,hind,sock,tack) {
   const {bone,loft,oval}=model;
   const {body,dark,points,shine}=C;
-  const x=(hind?.175:.17)*s;
+  const x=(hind?.153:.148)*s;
   const upper=bone(hind?'Hip':'Elbow',spine,x,hind?1.337:1.10,hind?.6:-.5);
   const stifle=hind?bone('Stifle',upper,x,.90,.406):upper;
   const cannon=bone(hind?'Hock':'Knee',stifle,x,hind?.578:.555,hind?.741:-.592);
   const foot=bone('Fetlock',cannon,x,.196,hind?.696:-.54);
   const legShade=(p,c,i,j,a,t)=>{
-    c.multiplyScalar(1+.14*a*s);
-    if(t<0) c.multiplyScalar(1+.17*t);
+    c.multiplyScalar(1+.18*a*s);
+    if(t<0) c.multiplyScalar(1+.27*t);
+    if(p.y<.84) {
+      // Narrow the channel along the flexor tendons and round the cannon.
+      const furrow=Math.exp(-((t+.39)**2)/.047);
+      p.x-=.005*a*furrow;
+      c.multiplyScalar(1-.22*furrow);
+    }
   };
   model.coatRegion(true);
   if(hind) {
-    loft([
-      [x,.83,.424,.069,.085,dark,upper],[x,.904,.433,.10,.142,body,upper],
-      [x,.983,.53,.112,.22,body,upper],[x,1.089,.624,.136,.269,body,[upper,spine,.075]],
-      [x*.965,1.204,.644,.151,.306,body,[upper,spine,.31]],
-      [x*.924,1.325,.636,.163,.322,body,[upper,spine,.77]],
-      [x*.874,1.433,.632,.153,.29,body,spine],
-      [x*.824,1.527,.627,.107,.212,body,spine],
-      [x*.76,1.587,.609,.049,.106,shine,spine]
-    ],body,upper,16,'y',legShade);
-    loft([[x,.505,.745,.038,.054,points],[x,.565,.745,.056,.081,points],
-      [x,.647,.721,.056,.098,mix(dark,points,.5)],[x,.729,.646,.065,.13,dark],
-      [x,.83,.523,.085,.18,body],[x,.914,.488,.103,.171,body],
-      [x,1.011,.498,.071,.101,body]],body,stifle,12,'y',legShade);
+    const quarter=profile([
+      [.839,.424,.062,.085,0],[.897,.442,.101,.141,0],
+      [.961,.525,.124,.212,.01],[1.059,.602,.143,.267,.08],
+      [1.178,.638,.164,.303,.33],[1.298,.641,.184,.321,.68],
+      [1.407,.626,.181,.314,.93],[1.50,.617,.147,.254,1],
+      [1.563,.613,.103,.172,1],[1.602,.607,.056,.088,1]
+    ]);
+    loft(quarter.map(([y,z,w,d,k])=>[x,y,z,w,d,body,[upper,spine,MathUtils.clamp(k,0,1)]]),
+      body,upper,22,'y',(p,c,i,j,a,t)=>{
+        p.x=x+(p.x-x)*(1-.075*t-.108*t*t);
+        p.z-=.028*t*(1-t*t);
+        // Sweep the point of the hip back under the saddle pad.
+        p.z+=.096*smoothstep(p.y,1.27,1.49)*smoothstep(t,.16,.8);
+        legShade(p,c,i,j,a,t);
+      });
+    loft([[x,.477,.729,.031,.041,points,cannon],[x,.513,.734,.04,.052,points,[stifle,cannon,.91]],
+      [x,.551,.737,.048,.061,points,[stifle,cannon,.69]],[x,.593,.742,.056,.077,points,[stifle,cannon,.31]],
+      [x,.626,.743,.053,.087,mix(dark,points,.75)],[x,.645,.731,.049,.092,mix(dark,points,.66)],
+      [x,.668,.708,.049,.091,mix(dark,points,.5)],[x,.697,.682,.054,.106,dark],
+      [x,.754,.628,.066,.126,dark],[x,.803,.565,.084,.156,body],
+      [x,.866,.512,.102,.179,body],[x,.914,.488,.106,.171,body],
+      [x,1.011,.498,.071,.101,body]],body,stifle,16,'y',legShade);
   } else {
-    loft([[x,.493,-.583,.04,.044,points],[x,.534,-.592,.054,.061,points],
-      [x,.591,-.587,.055,.068,points],[x,.675,-.567,.052,.066,mix(points,dark,.47)],
-      [x,.78,-.538,.067,.086,dark],[x,.872,-.507,.082,.105,mix(dark,body,.57)],
-      [x,.949,-.498,.09,.118,body],[x,1.059,-.529,.114,.171,body,[upper,spine,.21]],
-      [x*.92,1.179,-.565,.136,.222,body,[upper,spine,.7]],
-      [x*.87,1.29,-.579,.133,.232,body,spine],
-      [x*.803,1.395,-.524,.106,.217,body,spine],
-      [x*.621,1.52,-.487,.073,.127,body,spine],
-      [x*.512,1.559,-.427,.048,.081,body,spine]],body,upper,14,'y',legShade);
+    loft([[x,.47,-.581,.03,.039,points,cannon],[x,.493,-.583,.038,.05,points,[upper,cannon,.94]],
+      [x,.522,-.589,.048,.058,points,[upper,cannon,.79]],
+      [x,.548,-.592,.057,.068,points,[upper,cannon,.5]],[x,.581,-.59,.056,.066,points,[upper,cannon,.21]],
+      [x,.631,-.58,.045,.054,mix(points,dark,.39)],[x,.689,-.563,.049,.063,dark],
+      [x,.78,-.538,.062,.086,dark],[x,.872,-.507,.081,.107,mix(dark,body,.57)],
+      [x,.949,-.498,.097,.116,body],[x,1.005,-.506,.11,.139,body,[upper,spine,.06]],
+      [x,1.079,-.541,.132,.164,body,[upper,spine,.25]],
+      [x,1.167,-.579,.149,.218,body,[upper,spine,.63]],
+      [x,1.242,-.591,.148,.222,body,[upper,spine,.91]],
+      [x,1.325,-.554,.14,.208,body,spine],[x,1.412,-.505,.128,.177,body,spine],
+      [x*.941,1.489,-.477,.11,.139,body,spine],
+      [x*.716,1.554,-.413,.071,.081,body,spine]],body,upper,18,'y',legShade);
   }
-  model.coatRegion(false);
   const z=foot.rest.z, shaft=(y)=>lerp(z,cannon.rest.z,(y-.196)/(cannon.rest.y-.196));
   const rows=[.14,.177,.208,.246,.3,.363,.431,.492,cannon.rest.y,cannon.rest.y+.043];
-  const radii=[.03,.05,.048,.038,.034,.035,.036,.04,.045,.03];
+  const radii=[.029,.047,.051,.038,.032,.031,.033,.037,.046,.027];
   loft(rows.map((y,i)=>[x,y,shaft(y),radii[i],radii[i]*1.33]),points,cannon,14,'y',
-    (p,c,i,j,a,t)=>{ if(p.y+.034*a*t<sock) c.set(white); legShade(p,c,i,j,a,t); });
+    (p,c,i,j,a,t)=>{
+      if(sock) c.lerp(new Color(white),1-smoothstep(p.y+.034*a*t,sock-.009,sock+.009));
+      legShade(p,c,i,j,a,t);
+    });
+  model.coatRegion(false);
   const lower=sock?white:points;
   loft([[x,.061,z-.082,.041,.049],[x,.107,z-.053,.061,.067],
     [x,.146,z-.037,.049,.057],[x,.186,z,.048,.066],
     [x,.224,z+.004,.039,.045],[x,.244,z,.021,.032]],lower,foot,14,'y',legShade);
   const hoof=sock?0x8d7766:0x342a2b;
-  loft([[x,.006,z-.092,.073,.09,0x383036],[x,.017,z-.095,.077,.093,0x544c49],
-    [x,.027,z-.095,.077,.093,hoof],[x,.094,z-.067,.064,.073,hoof],
-    [x,.108,z-.061,.059,.068,shade(hoof,.7)],[x,.12,z-.057,.051,.06,lower]],hoof,foot,18);
+  loft([[x,.006,z-.092,.071,.09,0x383036],[x,.017,z-.095,.074,.093,0x544c49],
+    [x,.027,z-.095,.074,.093,hoof],[x,.086,z-.07,.064,.075,hoof],
+    [x,.099,z-.065,.061,.069,shade(hoof,.63)],[x,.109,z-.061,.06,.068,lower],
+    [x,.119,z-.057,.051,.06,lower]],hoof,foot,20,'y',(p,c,i,j,a,t)=>{
+      if(i>2) p.y+=.014*t;
+      c.multiplyScalar(.94+.11*cos(8*j)+.1*a*s);
+    });
+  // The open heels of the shoe are visible as the hind feet fold up.
+  model.cord(Array.from({length:19},(_,i)=>{
+    const a=(i-9)*.276;
+    return [x+.059*sin(a),.008,z-.092-.075*cos(a)];
+  }),.007,0x938982,foot,5);
   if(tack) {
     const h=hind?.34:.451;
     loft([[x,.207,shaft(.207),.057,.068],[x,.265,shaft(.265),.049,.056],
@@ -571,32 +672,42 @@ function buildLeg(model,C,spine,s,hind,sock,tack) {
 
 function buildTail(model,C,spine) {
   const {bone,cord}=model;
-  const path=[[1.458,.886,.039],[1.42,.985,.069],[1.28,1.076,.09],
-    [1.08,1.131,.093],[.86,1.145,.117],[.64,1.169,.12],[.439,1.216,.092],[.267,1.278,.029]];
+  const path=[[1.496,.826,.036],[1.451,.974,.069],[1.312,1.069,.078],
+    [1.107,1.116,.083],[.885,1.144,.093],[.667,1.156,.113],[.455,1.171,.113],[.305,1.211,.088]];
   let parent=spine;
   const tail=path.map(([y,z])=>parent=bone('Tail',parent,0,y,z));
+  // In-between rings share the adjacent bones. Locks fan out below the
+  // dock and taper separately, with a few loose hairs breaking the edge.
+  const samples=profile(path,2);
+  const weights=samples.map((_,i)=>i%2?[tail[(i-1)/2],tail[(i+1)/2],.5]:tail[i/2]);
   model.hairRegion(true);
-  for(let j=0;j<9;j++) {
-    const a=j*TAU/8;
-    const color=mix(C.hair,C.glint,j===8?0:.16+.15*cos(a*3));
-    const strand=path.map(([y,z,w],i)=>{
-      const x=j===8?0:w*.58*sin(a+cos(i*1.07));
-      const r=j===8?w*.72:w*(.44+.073*sin(i+j*3));
-      const drop=j===8?.037:(.109*sin(7*j));
-      const p=j===8?0:w*.61*cos(a+cos(i*1.07));
-      return [x+.021*sin(1.4*i),y+drop*(i/7)**3,z+p,r,r,shade(color,1+.21*cos(i*.83+a)),tail[i]];
+  for(let j=0;j<=12;j++) {
+    const a=j*TAU/12, twist=.22*cos(j*3.71);
+    const color=mix(C.hair,C.glint,j===0?0:.19+.18*cos(j*7.84));
+    const strand=samples.map(([y,z,w],i)=>{
+      const t=i/(samples.length-1);
+      const angle=a+twist*sin(9*t+a)+.34*sin(6*t);
+      const spread=j===0?0:w*(.66+(.24+.18*cos(7*j))*t*t);
+      const wave=.018*t*sin(11*t+j*1.46);
+      const r=w*(j===0?.76:.36+.057*sin(i*.7+j))*(1-.968*smoothstep(t,.75,1));
+      const x=spread*sin(angle)+wave+.013*sin(8*t);
+      const depth=spread*cos(angle);
+      const drop=(j===0?.038:.082*sin(4.3*j)-.025)*t**3;
+      const col=shade(color,.96+.24*cos(11*t+a));
+      return [x,y+drop+depth*(1-smoothstep(t,0,.22)),z+depth*.78+wave,r,.94*r,col,weights[i]];
     });
-    cord(strand,.043,color,spine,8);
-    if(j===8) continue;
-    for(let k=1;k<=3;k++) {
-      const phase=a+.48*(k-2);
+    cord(strand,.043,color,spine,j===0?8:6);
+    if(!j) continue;
+    for(const k of sides) {
+      const phase=a+.57*k;
       const filament=strand.map(([x,y,z,r,h,c,b],i)=>{
-        const taper=(i/7)**2;
-        const fine=.006*(1-taper)+.001;
-        return [x+1.04*r*sin(phase)+taper*.013*cos(k+i),y+taper*.055*sin(j*k),
-          z+1.04*r*cos(phase)+taper*.038*sin(j+k),fine,fine,mix(c,C.glint,.093*k),b];
+        const t=i/(samples.length-1);
+        const fine=.0036*(1-t*t)+.0003;
+        const drift=t*.025*sin(9*t+j*k);
+        return [x+(r+.005)*sin(phase)+drift,y+t*t*.054*sin(j*k),
+          z+(r+.005)*cos(phase)-drift,fine,fine,mix(c,C.glint,.19+.18*k),b];
       });
-      cord(filament,.005,color,spine,4);
+      cord(filament,.003,color,spine,3);
     }
   }
   model.hairRegion(false);
@@ -629,7 +740,7 @@ export function createHorse(coat='bay',{rider=true,tack=true,accent='#164b48',po
     horse.skeleton.dispose();
     group.remove(horse);
   }
-  return {group,update,dispose};
+  return {group,legs,update,dispose};
 }
 
 function saddle(model,spine,accent) {
@@ -798,21 +909,23 @@ function reins(model,head,spine,rider,pov) {
 // Absolute sagittal segment angles in degrees. The outside hind and leading
 // foreleg surround the diagonal pair for the three distinct beats of a canter.
 const canterFore=[
-  [22,18,6],[7,4,1],[-15,-18,-6],[-27,-41,-55],[-22,-69,-91],
-  [7,-82,-106],[34,-63,-98],[47,-24,-65],[45,12,-26],[36,26,3]
+  [25,22,1],[7,5,0],[-15,-17,-2],[-30,-42,-49],[-23,-71,-88],
+  [6,-76,-103],[35,-53,-89],[46,-16,-53],[43,18,-16],[36,29,5]
 ];
 const canterHind=[
-  [44,-28,16,-2],[29,-42,8,0],[10,-53,-5,-9],[-4,-59,-23,-41],[-7,-63,-39,-69],
-  [9,-69,-41,-85],[31,-66,-26,-68],[48,-55,-4,-42],[55,-36,14,-19],[52,-25,20,-9]
+  [44,-28,18,1],[28,-42,7,0],[10,-53,-7,-4],[-4,-58,-25,-40],[-7,-63,-39,-69],
+  [12,-75,-46,-88],[35,-78,-32,-79],[53,-65,-7,-57],[60,-42,18,-27],[54,-25,23,-6]
 ];
+// The forearms come up first. The hocks trail the push off the ground,
+// flex under the body as they cross the rail, then follow the front feet.
 const jumpFore=[
-  [14,7,2],[46,-26,-54],[77,-68,-106],[85,-74,-123],[88,-77,-124],
-  [80,-79,-121],[73,-70,-100],[58,-44,-70],[48,-3,-34],[42,17,-11],[28,16,1]
+  [17,-9,-24],[41,-36,-73],[64,-54,-99],[73,-56,-109],[76,-57,-110],
+  [75,-55,-107],[69,-42,-91],[56,-22,-66],[47,6,-37],[37,17,-14],[25,17,0]
 ];
 const jumpHind=[
-  [33,-36,8,0],[5,-49,-13,-17],[-8,-62,-38,-60],[-11,-75,-61,-87],
-  [0,-84,-70,-104],[22,-88,-68,-97],[38,-81,-61,-93],[49,-73,-51,-85],
-  [57,-68,-46,-76],[49,-52,-9,-27],[39,-36,14,-5]
+  [39,-40,6,0],[7,-44,-18,-29],[-10,-57,-41,-68],[-4,-72,-54,-83],
+  [16,-80,-57,-93],[36,-81,-49,-88],[51,-78,-38,-78],[57,-74,-29,-76],
+  [53,-62,-16,-60],[43,-52,-5,-37],[34,-40,6,-9]
 ];
 
 function sample(track,t,column,loop) {
@@ -838,74 +951,98 @@ function prepareLeg(leg) {
   // A relaxed, slightly open stance keeps the pairs of legs distinct in profile.
   const idle=neutral.map((angle,i)=>angle+(i===bones.length-1?0:leg.s*(hind?1.6:4.2)));
   const {y:uy,z:uz}=upper.position;
-  return function move(phase,gait,progress,air,pitch,roll,lift) {
+  return function move(phase,stride,gait,progress,air,pitch,roll,lift) {
     const p=phase-delay-Math.floor(phase-delay);
-    let offset=0;
-    let y=1.22+lift+uy*cos(pitch)-upper.position.z*sin(pitch)+upper.position.x*sin(roll);
+    const stance=p>.62?p-1:p;
+    const planted=1-smoothstep(Math.abs(stance-.115),.115,.218);
+    const lead=leg.s>0?6*(1-smoothstep(Math.abs(stance),.03,.17)):0;
+    // Keep a small lead in the air too, particularly as the forelegs reach out.
+    const reach=hind?.028:.013+.036*smoothstep(progress,.52,.79);
+    const t=MathUtils.clamp(progress-leg.s*reach,0,1);
+    let y=uy,z=uz,offset=0;
     for(let i=0;i<bones.length;i++) {
-      const a=lerp(idle[i],sample(running,p,i,true),gait);
-      const delta=(lerp(a,sample(jumping,progress,i,false),air)-neutral[i])*rad;
+      const angle=sample(running,p,i,true)+(i<bones.length-1?lead:0);
+      const a=lerp(idle[i],angle,gait);
+      const pose=air?lerp(a,sample(jumping,t,i,false),air):a;
+      const delta=(pose-neutral[i])*rad;
       bones[i].rotation.x=delta-offset;
       offset=delta;
       if(i<bones.length-1) {
         const next=bones[i+1].position;
-        y+=next.y*cos(pitch+delta)-next.z*sin(pitch+delta);
+        const c=cos(delta),s=sin(delta);
+        y+=next.y*c-next.z*s;
+        z+=next.y*s+next.z*c;
       }
     }
-    // Match the toe/heel contact to the surface through stance and toe-off.
-    const footX=pitch+offset;
-    y-=.19*cos(footX)-.092*sin(footX)+.089*Math.abs(sin(footX));
-    const stance=p>.62?p-1:p;
-    const planted=1-smoothstep(Math.abs(stance-.12),.122,.2);
-    const glide=gait*(1-air)*planted*(stance-.121)*(hind?.88:1.21);
-    upper.position.z=uz+glide;
-    y-=glide*sin(pitch);
+    // Follow a fixed patch of sand during stance. Allow the shoulder and hip
+    // to slide against the barrel as the hoof rocks from heel to toe.
+    const cp=cos(pitch),sp=sin(pitch),cr=cos(roll),sr=sin(roll);
+    const c=cos(offset),s=sin(offset);
+    y=(y-.195*c+.092*s)*cr+upper.position.x*sr;
+    z-=.195*s+.092*c;
+    // Project the shoe's oval onto the sand, including bank on tight turns.
+    const radius=Math.sqrt((.087*(sp*c+cp*cr*s))**2+(.066*cp*sr)**2);
+    const clearance=1.22+lift+y*cp-z*sp-radius;
+    const track=(hind?.61:-.60)+stride*(stance-.115)-leg.s*.03;
+    const glide=MathUtils.clamp(track-(y*sp+z*cp),-.16,.16)*gait*planted;
     const minimum=.056*gait*(1-planted);
-    upper.position.y=uy-Math.min(y*planted,y-minimum)*(1-air);
+    const rise=-Math.min(clearance*planted,clearance-minimum);
+    upper.position.z=uz+(glide*cp-rise*sp)*(1-air);
+    upper.position.y=uy+(rise*cp+glide*sp)*(1-air)/cr;
   };
 }
 
 function animator({spine,neck,head,ears,legs,tail,person}) {
   const legPoses=legs.map(prepareLeg);
-  return function update({time=0,speed=0,phase=time*speed/4.2,jump=0,airborne=false,lean=0}={}) {
+  return function update({time=0,speed=0,phase=time*speed/4.2,jump=0,airborne=false,duration=1.22,lean=0}={}) {
     const t=airborne?MathUtils.clamp(jump,0,1):0;
-    const air=smoothstep(t,0,.13)*smoothstep(1-t,0,.15), arc=sin(PI*t);
+    const air=smoothstep(t,0,.15)*smoothstep(1-t,0,.11), arc=sin(PI*t);
     const gallop=smoothstep(speed,0,3.5), gait=gallop*(1-air);
-    const a=phase*TAU, breath=sin(2.07*time);
-    const pitch=-.053*gait*cos(a-1.12)+.33*sin(TAU*t);
-    const roll=MathUtils.clamp(lean,-.25,.25)+.015*gait*sin(a);
-    const lift=gait*(.063*cos(a-5.28)-.013);
+    // Meet the same leading forefoot as stepFlight on landing, regardless of
+    // where in the canter the player took off. Both tracks are airborne at t=.5.
+    const stride=3.85+.10*(speed-4);
+    const cycle=t>.5?.344-(1-t)*speed*duration/stride:phase;
+    const a=cycle*TAU, breath=sin(2.07*time);
+    const pitch=-.066*gait*cos(a-1.89)+.295*sin(TAU*t)*(1+.19*cos(PI*t));
+    const roll=MathUtils.clamp(lean,-.25,.25)+.021*gait*sin(a-.58);
+    const lift=gait*(.063*cos(a-5.12)-.013);
     spine.position.y=1.22+lift;
     spine.rotation.set(pitch,0,roll);
-    neck.rotation.set(.046*gait*cos(a-.8)+.019*breath-.27*arc,-.32*roll,.017*cos(.96*time));
-    head.rotation.set(-.042*gait*sin(a)-.025*breath+.39*arc,
-      .048*sin(1.34*time)+.13*(1-gallop)*cos(.82*time),.019*sin(time));
+    // Neck reaches over the rail and rises again to balance the descent.
+    const stretch=smoothstep(t,.04,.49)*smoothstep(1-t,.07,.51);
+    neck.rotation.set(.051*gait*cos(a-.68)+.019*breath-.349*stretch-.19*pitch,
+      .39*roll,.017*cos(.96*time));
+    head.rotation.set(-.052*gait*sin(a)-.025*breath+.285*stretch+.116*arc,
+      .035*sin(1.34*time)+.13*(1-gallop)*cos(.82*time)+.26*roll,.019*sin(time));
     for(let i=0;i<ears.length;i++) {
       const twitch=Math.max(0,sin(time*2.71+i*1.28))**12;
       ears[i].rotation.x=.18*twitch+.094*cos(a+.22*i)*gait;
       ears[i].rotation.z=(i===0?1:-1)*.16*twitch;
     }
-    for(const pose of legPoses) pose(phase,gallop,t,air,pitch,roll,lift);
+    for(const pose of legPoses) pose(cycle,stride,gallop,t,air,pitch,roll,lift);
     for(let i=0;i<tail.length;i++) {
       const b=a-i*.59;
       const plume=sin(3.83*time-i*.57)*(.026+.038*Math.max(0,cos(time*.97)));
       tail[i].rotation.x=-(i===0?.36:i===1?.15:-.039)*gallop
-        -(i===0?.52:i===1?.22:-.038)*arc+.049*sin(b)*gait+.013*sin(time*2-i*.67);
-      tail[i].rotation.z=plume+.032*cos(.5*b)*gait-.29*roll;
+        -(i===0?.34:i===1?.11:-.03)*arc+.051*sin(b)*gait+.013*sin(time*2-i*.67);
+      tail[i].rotation.z=plume+.035*cos(b)*gait-.24*roll;
     }
     if(!person) return;
     const {torso,helmet,forearms,pelvis}=person;
-    const fold=arc**.8;
-    torso.position.y=.477+.046*gait*(.5+.5*cos(a-2.9))+.099*fold;
-    torso.position.z=.052+.034*gait*cos(a-.14)+.018*fold;
+    // Rise out of the saddle and release the reins along the crest. Bring
+    // the shoulders back before touchdown while keeping the eyes up.
+    const fold=smoothstep(t,0,.42)*smoothstep(1-t,.015,.53);
+    torso.position.y=.477+.034*gait*(.5+.5*cos(a-2.9))+.098*arc;
+    torso.position.z=.052+.023*gait*cos(a-.14)-.032*fold;
     pelvis.position.copy(torso.position);
-    torso.rotation.x=-.135-.149*gallop-.1*gait*cos(a-.91)-.78*fold-.33*pitch+.012*breath;
-    pelvis.rotation.x=torso.rotation.x*.103;
+    torso.rotation.x=-.135-.149*gallop-.076*gait*cos(a-.91)-.734*fold-.51*pitch+.012*breath;
+    pelvis.rotation.x=torso.rotation.x*.13;
+    torso.rotation.z=-.35*roll;
     helmet.rotation.x=-torso.rotation.x-.82*pitch-.09;
-    helmet.rotation.y=-.65*roll;
+    helmet.rotation.y=.65*roll;
     for(const {arm,hand} of forearms) {
-      arm.rotation.x=.27+.13*gallop+.16*gait*cos(a-1.4)+.78*fold;
-      hand.rotation.x=-.15-.11*gallop-.17*gait*cos(a-1.55)-.08*fold;
+      arm.rotation.x=.27+.13*gallop+.12*gait*cos(a-1.4)+.67*fold+.13*arc;
+      hand.rotation.x=-.15-.11*gallop-.13*gait*cos(a-1.55)-.06*fold;
     }
   };
 }

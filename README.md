@@ -8,6 +8,8 @@ A mobile 3D show jumping game. Choose a horse, then ride a 12-fence Grand Prix c
 
 ## Riding
 
+The camera starts behind the horse and rider. Switch to the rider’s view at any point in the round. Your browser remembers your camera choice.
+
 | Action | Phone | Keyboard |
 | --- | --- | --- |
 | Steer | Drag the left stick sideways | Left and right arrows or A and D |

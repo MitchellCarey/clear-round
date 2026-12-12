@@ -25,10 +25,13 @@ function clearRound(horse, hz) {
   let landings = 0, endings = 0
   function emit(event, reason, index) {
     if (event === 'clear') {
-      assert.ok(r.altitude > .9 && r.air > 0 && r.air < 1)
+      assert.ok(r.altitude > course[index].height && r.air > 0 && r.air < 1)
       cleared.push(index)
     }
-    if (event === 'land') landings++
+    if (event === 'land') {
+      assert.ok(Math.abs(r.phase % 1 - .344) < 1e-10)
+      landings++
+    }
     if (event === 'end') endings++
     if (event === 'miss' || event === 'rail') assert.fail(reason)
   }

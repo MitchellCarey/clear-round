@@ -347,14 +347,14 @@ function frame(now) {
   }
   if(count>0) countdown(dt)
   else {
-    const input=inputs(),old=round.phase
+    const input=inputs(),old=round.phase,wasAirborne=!!round.flight
     let left=dt
     while(left>0) {
       const slice=Math.min(left,1/120)
       step(round,slice,input,event)
       left-=slice
     }
-    if(!round.flight&&round.speed>1.5) footfalls(old,round.phase)
+    if(!wasAirborne&&!round.flight&&round.speed>1.5) footfalls(old,round.phase)
   }
   const pos=view.draw(clock,dt,round,snap)
   snap=false

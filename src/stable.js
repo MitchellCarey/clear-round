@@ -6,7 +6,7 @@ const sterling=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',ma
 export const money=n=>sterling.format(n)
 
 function initial(){
-  return {balance:0,owned:[],mount:horses[0].name,saddle:true}
+  return {balance:0,owned:[],mount:horses[0].name,view:'chase'}
 }
 
 // One local save contains both the spend and the ownership change.
@@ -25,7 +25,9 @@ export function createStable(getStore=()=>window.localStorage){
       if(Number.isSafeInteger(saved.balance)&&saved.balance>=0) state.balance=saved.balance
       state.owned=horses.filter(h=>h.price&&Array.isArray(saved.owned)&&saved.owned.includes(h.name)).map(h=>h.name)
       if(horses.some(h=>h.name===saved.mount&&owns(h))) state.mount=saved.mount
-      state.saddle=saved.saddle!==false
+      // Old saves wrote saddle=true even when the player never chose a camera.
+      // Start those riders in chase view too, then remember deliberate changes.
+      if(saved.view==='rider') state.view='rider'
     }catch{
       // Keep the game playable if storage is unavailable or a save was damaged.
       state=initial()
@@ -44,10 +46,10 @@ export function createStable(getStore=()=>window.localStorage){
     get balance(){return state.balance},
     get persistent(){return persistent},
     get mount(){return horses.findIndex(h=>h.name===state.mount)},
-    get saddle(){return state.saddle},
+    get saddle(){return state.view==='rider'},
     setCamera(saddle){
       load()
-      state.saddle=saddle
+      state.view=saddle?'rider':'chase'
       save()
     },
     choose(horse){

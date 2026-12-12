@@ -243,6 +243,8 @@ tr.you td{font-weight:800}
 @media(max-height:560px) and (orientation:landscape){
   #marker span{font-size:12px}
   #prompt{top:calc(var(--top) - 4px)}
+  #dial{width:min(28vw,230px)}
+  #pace{position:absolute;left:calc(100% + 12px);bottom:0;white-space:nowrap}
 }
 @media(orientation:portrait){
   #resultTitle{font-size:min(10vw,6vh)}
