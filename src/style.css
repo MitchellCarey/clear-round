@@ -80,6 +80,9 @@ h1{font-size:min(12.9vh,16vw);letter-spacing:.001em;line-height:.94;white-space:
 #horseArea{position:absolute;top:12%;height:80%;right:2%;width:59%;display:flex;justify-content:space-between;align-items:center}
 #horseArea .circle{background:#0a213e82}
 #horseArea svg{stroke-width:2.5}
+#inspect{position:absolute;right:0;bottom:calc(50% + var(--control)/2 + 9px)}
+#inspect svg{stroke-width:2}
+#inspect[aria-pressed=true] .plus{display:none}
 #dots{position:absolute;display:flex;bottom:0;justify-content:center;gap:9px;width:100%}
 #dots i{width:8px;height:8px;opacity:.65;box-shadow:0 1px 3px #0004}
 #dots i.active{opacity:1;background:var(--gold);transform:scale(1.45)}

@@ -25,7 +25,10 @@ function clearRound(horse, hz) {
   let landings = 0, endings = 0
   function emit(event, reason, index) {
     if (event === 'clear') {
-      assert.ok(r.altitude > course[index].height && r.air > 0 && r.air < 1)
+      // The rig tucks its legs. Lifting the whole model above the top
+      // pole would leave an excessive gap below the hooves.
+      assert.ok(r.altitude > course[index].height-.72 && r.altitude < course[index].height)
+      assert.ok(r.air > .25 && r.air < .5)
       cleared.push(index)
     }
     if (event === 'land') {

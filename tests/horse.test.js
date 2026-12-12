@@ -14,12 +14,13 @@ function checkJump(model, horse, fence, speed, timing, heading=0) {
   r.z = fence.z + distance * Math.cos(r.dir) / Math.cos(heading)
   assert.ok(approach(r).ready)
   assert.ok(takeoff(r))
-  const duration = r.flight.duration
+  const {duration, apex} = r.flight
   const shoe = new Vector3()
   let gap = Infinity
   while (r.flight) {
     step(r, 1 / 120, {x:0, y:0})
-    model.update({time:r.time, speed:r.speed, phase:r.phase, jump:r.air, airborne:!!r.flight, duration})
+    model.update({time:r.time, speed:r.speed, phase:r.phase, jump:r.air, airborne:r.air>0,
+      duration, descent:duration-apex, altitude:r.altitude})
     const centre = approach(r, fence).distance
     for (const {foot} of model.legs) {
       // Sample toe, sole and heel as each passes within a pole radius.
@@ -32,11 +33,11 @@ function checkJump(model, horse, fence, speed, timing, heading=0) {
   }
   assert.equal(r.rails, 0)
   assert.equal(r.next, fence.number)
-  assert.ok(Number.isFinite(gap) && gap > 0,
+  assert.ok(gap > 0 && gap < .30,
     `${horse.name}, fence ${fence.number}, speed ${speed}, heading ${heading}, timing ${timing}, gap ${gap}`)
 }
 
-test('every mount clears a vertical and the widest oxer throughout the green window', () => {
+test('every mount clears the rails by less than 30 cm on vertical and spread fences', () => {
   for (const horse of horses) {
     const model = createHorse(horse.coat)
     try {

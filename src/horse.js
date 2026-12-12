@@ -476,21 +476,25 @@ function profile(source,divisions=2) {
 }
 
 function buildHead(model,C,H,ears,tack) {
-  const {loft,oval,cord,ring}=model;
+  const {loft,oval,cord,ring,bone}=model;
   const {body,dark,shine,hair,glint,nose,blaze}=C;
+  const eyelids=bone('Eyelids',H,0,1.918,-1.19);
+  const lashes=bone('Upper lids',H,0,1.923,-1.19);
+  const muzzle=bone('Nostrils',H,0,1.628,-1.423);
+  const fringe=bone('Forelock',H,0,2.062,-1.125);
   // Cross sections through the chin, nasal bones, cheek, eye and poll.
   // At the jaw the caudal side drops below the straight nasal profile.
   const chin=.48;
   const face=profile([
-    [1.502,-1.373,.029,.028], [1.509,-1.374,.055,.058],
-    [1.522,-1.368,.079,.082], [1.548,-1.362,.092,.098],
-    [1.576,-1.354,.099,.11], [1.603,-1.343,.096,.108],
-    [1.637,-1.329,.089,.099], [1.683,-1.305,.083,.097],
-    [1.72,-1.28,.084,.099], [1.752,-1.246,.092,.115],
-    [1.783,-1.191,.113,.15], [1.811,-1.148,.131,.173],
-    [1.84,-1.117,.144,.184], [1.874,-1.101,.147,.18],
-    [1.909,-1.093,.141,.163], [1.949,-1.081,.129,.15],
-    [1.983,-1.071,.115,.136], [2.019,-1.059,.106,.119],
+    [1.524,-1.36,.026,.026], [1.529,-1.359,.049,.051],
+    [1.54,-1.354,.075,.077], [1.559,-1.349,.093,.097],
+    [1.585,-1.341,.105,.109], [1.611,-1.332,.099,.107],
+    [1.64,-1.318,.09,.101], [1.683,-1.295,.081,.094],
+    [1.72,-1.266,.083,.096], [1.752,-1.231,.096,.114],
+    [1.783,-1.185,.119,.146], [1.811,-1.146,.136,.168],
+    [1.84,-1.118,.151,.181], [1.874,-1.103,.152,.177],
+    [1.909,-1.094,.145,.164], [1.949,-1.081,.136,.153],
+    [1.983,-1.071,.124,.139], [2.019,-1.059,.11,.119],
     [2.051,-1.046,.09,.087], [2.07,-1.041,.058,.052],
     [2.075,-1.039,.032,.021]
   ]);
@@ -506,20 +510,21 @@ function buildHead(model,C,H,ears,tack) {
   const faceRows=face.map(([y,z,w,d])=>[0,y,z,w,d,body,H,chin]);
   model.faceRegion(true);
   loft(faceRows,body,H,48,'y',(v,c,i,j,s,t)=>{
-    const cheek=Math.exp(-((v.y-1.801)**2/.006+(v.z+1.076)**2/.005));
+    const cheek=Math.exp(-((v.y-1.812)**2/.005+(v.z+1.092)**2/.005));
     const crest=Math.exp(-((v.y-1.872)**2/.005+(v.z+1.18-1.07*(v.y-1.872))**2/.0015));
     const canal=Math.exp(-((v.y-1.818)**2/.006+(v.z+1.179-.95*(v.y-1.818))**2/.0019));
     const brow=Math.exp(-((v.y-1.969)**2/.00086+(v.z+1.184)**2/.003));
-    const eye=Math.exp(-((v.y-1.934)**2/.0016+(v.z+1.189)**2/.0033));
-    v.x*=1+.092*cheek-.116*canal+.108*brow+.085*crest-.034*eye;
-    if(t<0) v.y-=.074*smoothstep(i,17,24)*(1-smoothstep(i,25,31))*(-t);
-    c.lerp(new Color(dark),.29*(1-t)+.52*canal);
-    c.lerp(new Color(shine),Math.max(0,t)*.094+.18*cheek+.2*brow+.19*crest);
-    c.lerp(new Color(nose),.91*eye);
-    const mouth=1-smoothstep(face[i][0]-.01*t,1.58,1.73);
-    c.lerp(new Color(nose),mouth);
-    const lip=Math.exp(-((v.y-1.552+.29*(v.z+1.396))**2/.00016));
-    c.multiplyScalar((1+(.1*cos(t*3)-.14)*(1-t*t))*(1-.51*lip));
+    const eye=Math.exp(-((v.y-1.923)**2/.0021+(v.z+1.19)**2/.0037));
+    v.x*=1+.108*cheek-.081*canal+.083*brow+.06*crest-.038*eye;
+    if(t<0) v.y-=.063*Math.exp(-((i-24)**2)/30)*(-t);
+    c.lerp(new Color(dark),.24*(1-t)+.41*canal);
+    c.lerp(new Color(shine),Math.max(0,t)*.12+.22*cheek+.15*brow+.14*crest);
+    c.lerp(new Color(nose),.83*eye);
+    const mouth=1-smoothstep(face[i][0]-.01*t,1.575,1.711);
+    const velvet=mix(nose,0xba8070,.055+.09*smoothstep(t,.42,1));
+    c.lerp(velvet,mouth);
+    const lip=Math.exp(-((v.y-1.566+.26*(v.z+1.391))**2/.00012));
+    c.multiplyScalar((1+(.1*cos(t*3)-.14)*(1-t*t))*(1-.43*lip));
   });
   model.faceRegion(false);
   // A gently asymmetric star or blaze, fitted to the curve of the nose.
@@ -533,9 +538,10 @@ function buildHead(model,C,H,ears,tack) {
       const radius=lerp(w1,w2,(front-h1)/(h2-h1));
       rows.push([y,z,w,d,radius]);
     }
+    for(const i of [0,rows.length-1]) rows[i][4]*=.18;
     model.sheet(rows.length-1,10,(t,u)=>{
       const [y,z,w,d,radius]=rows[Math.round((rows.length-1)*t)];
-      const x=(u*2-1)*radius+.003*cos(y*84)+.005*sin(y*35);
+      const x=(u*2-1)*radius*(1+.063*cos(y*178))+.002*cos(y*84)+.004*sin(y*35);
       const height=d*Math.sqrt(Math.max(.01,1-(x/w)**2))+.002;
       return [[x,y+height*sin(chin),z-height*cos(chin)],mix(white,0xb3937e,.11*(1-t))];
     },H);
@@ -544,88 +550,101 @@ function buildHead(model,C,H,ears,tack) {
     // Curve the eyelids and cornea together over the sloping sockets.
     const eyePoint=(u,v)=>{
       const span=1-u*u;
-      const y=.005*u+.015*v*span**.72;
-      const x=.124+.016*u-.24*y+span*(.006+.005*(1-v*v));
-      return [s*x,1.934+y,-1.19+.030*u];
+      const y=.003*u+(.0205+.002*v)*v*span**.63;
+      const x=.127+.017*u-.224*y+span*(.005+.008*(1-v*v));
+      return [s*x,1.923+y,-1.19+.034*u];
     };
     model.surface('eye');
-    model.sheet(10,16,(t,f)=>{
+    model.sheet(14,22,(t,f)=>{
       const u=s*(2*f-1), v=2*t-1;
-      const iris=mix(0x170f0d,0x86532f,smoothstep(-v,-.12,.76));
-      iris.lerp(new Color(0x0a0708),1-smoothstep(u*u*2.4+v*v*8,.68,1.04));
-      iris.lerp(new Color(0x485b68),smoothstep(v,.33,.77)*(1-u*u));
-      return [eyePoint(u,v),iris.lerp(new Color(0x0b080c),smoothstep(Math.abs(u),.48,.87))];
-    },H);
+      const iris=mix(0x382019,0xa6622c,smoothstep(-v,-.07,.67));
+      iris.multiplyScalar(.9+.19*sin(atan2(v,u)*24));
+      iris.lerp(new Color(0x0b0709),1-smoothstep((u+.07)**2*2.75+v*v*5.4,.76,1.1));
+      iris.lerp(new Color(0x48667b),smoothstep(v,.12,.75)*(1-u*u)*.72);
+      return [eyePoint(u,v),iris.lerp(new Color(0x120b0f),smoothstep(Math.hypot(u*1.3,v),.76,1.05))];
+    },eyelids);
     model.surface('skin');
     for(const lid of sides) {
-      cord(Array.from({length:13},(_,j)=>{
-        const u=j/6-1;
-        return [...eyePoint(u,lid),.0019+(lid>0?.0028:.0018)*(1-u*u)];
-      }),.003,lid>0?jet:mix(nose,jet,.47),H,6);
+      cord(Array.from({length:17},(_,j)=>{
+        const u=j/8-1;
+        return [...eyePoint(u,lid),.002+(lid>0?.0025:.0015)*(1-u*u)];
+      }),.003,lid>0?jet:mix(nose,jet,.48),lid>0?lashes:eyelids,6);
     }
-    oval(eyePoint(-.23,.38),.0023,.0024,.0031,0xfff8f5,H,8,4);
-    oval(eyePoint(-.04,.31),.0014,.0011,.0013,0xadd5ff,H,6,4);
-    for(let j=0;j<5;j++) {
-      const [x,y,z]=eyePoint(.56-.28*j,1);
-      cord([[x,y,z,.0014],[x+s*.007,y+.003,z-.001,.001],
-        [x+s*.011,y+.004,z-.003,.0002]],.001,jet,H,4);
+    oval(eyePoint(-.30,.36),.0035,.0032,.0046,0xfff8f5,eyelids,10,5);
+    oval(eyePoint(-.072,.25),.0017,.0015,.0018,0xc7eaff,eyelids,7,4);
+    for(let j=0;j<9;j++) {
+      const [x,y,z]=eyePoint(.75-.16*j,1);
+      const reach=.012+.003*cos(j*1.7);
+      cord([[x,y,z,.0011],[x+s*.007,y+.002,z+.001,.001],
+        [x+s*reach,y+.006,z+.004-.0007*j,.00014]],.001,jet,lashes,4);
     }
-    // A soft muzzle with a curved alar rim around the nostril and parted lips.
-    const alar=(u,v)=>{
-      const w=.016*(1-.24*v)*u*(1-v*v)**.52;
-      return [s*(.076+w-.007*v),1.615+.028*v,-1.427+w-.002*v];
+    // Sample the sloping muzzle rings at a given height so the lip line,
+    // whiskers and soft edges of the nostrils lie directly against the face.
+    function muzzlePoint(a,y,offset=0) {
+      const t=cos(a), h=t*sin(chin);
+      const row=face.findIndex(([cy,,,r])=>cy+r*h>=y);
+      const [y0,z0,w0,r0]=face[row-1], [y1,z1,w1,r1]=face[row];
+      const f=(y-y0-r0*h)/(y1-y0+(r1-r0)*h);
+      return [s*(lerp(w0,w1,f)+offset)*sin(a),y,lerp(z0,z1,f)-t*(lerp(r0,r1,f)*cos(chin)+offset)];
+    }
+    const alar=(u,v,flare=0)=>{
+      const w=.196*(1+.42*flare)*u*Math.sqrt(Math.max(0,1-v*v));
+      const a=.831+w+.049*v;
+      return muzzlePoint(a,1.628+(.025+.011*flare)*v,.0055-.009*flare);
     };
     model.sheet(3,28,(t,f)=>{
       const a=s*TAU*f;
-      const [x,y,z]=alar(Math.sign(sin(a)),cos(a));
-      const r=.024*t;
-      const flare=.011*t;
-      return [[x+s*(flare*sin(a)-r),y+flare*cos(a),z+flare*sin(a)+r],shade(nose,1.22-.48*t)];
-    },H);
-    model.sheet(12,7,(t,u)=>[alar(s*(2*u-1),2*t-1),mix(0x0d090b,nose,.31*(1-t))],H);
+      return [alar(Math.sign(sin(a)),cos(a),t),mix(nose,0xb48274,.09+.07*t)];
+    },muzzle);
+    model.sheet(12,7,(t,u)=>[alar(s*(2*u-1),2*t-1),mix(0x100c0d,nose,.38*(1-t))],muzzle);
     for(const rim of sides) {
       const arc=Array.from({length:13},(_,j)=>{
         const v=j/6-1, [x,y,z]=alar(rim,v);
-        return [x-s*.001,y,z+.003,.002+(.0035+.001*rim)*(1-v*v)];
+        return [x-s*.001,y,z+.001,.0016+(.0025+.001*rim)*(1-v*v)];
       });
-      cord(arc,.004,shade(nose,rim>0?1.28:.74),H,7);
+      cord(arc,.004,mix(nose,0xbb8579,rim>0?.13:.04),muzzle,7);
     }
-    cord([[s*.074,1.536,-1.329,.002],[s*.094,1.541,-1.349,.003],
-      [s*.086,1.551,-1.4,.003],[s*.064,1.566,-1.432,.0025],
-      [s*.037,1.573,-1.442,.0025],[0,1.574,-1.45,.002]],.003,jet,H,6);
-    for(let j=0;j<12;j++){
-      const f=j/11, z=-1.357-.089*f;
-      const x=s*(.086-.049*f*f*f), y=1.554+.025*f+.005*sin(j*3.7);
-      cord([[x,y,z,.00084],[x+s*.011,y-.004,z-.01,.00054],
-        [x+s*.019,y-.013+.007*sin(6.93*j),z-.016-.012*f,.00008]],.0006,mix(hair,nose,.33),H,3);
+    const lipHeight=a=>1.575-.01*sin(a)**2+.014*smoothstep(a,1.19,1.96);
+    cord(Array.from({length:18},(_,i)=>{
+      const a=1.97*i/17;
+      return [...muzzlePoint(a,lipHeight(a),.0005),.0023-.0017*smoothstep(a,1.61,1.97)];
+    }),.002,mix(nose,jet,.81),H,6);
+    for(let j=0;j<10;j++){
+      const a=.29+1.08*j/9;
+      const [x,y,z]=muzzlePoint(a,lipHeight(a)+.009+.003*sin(j*3.7));
+      cord([[x,y,z,.00048],[x+s*.007*sin(a),y-.003,z-.007*cos(a),.00036],
+        [x+s*.013*sin(a),y-.01+.005*sin(6.93*j),z-.017*cos(a),.00008]],.0004,mix(hair,nose,.7),H,3);
     }
     model.surface();
     // Hollow tipped ears with lighter rims. They can rotate independently.
     const ear=ears[(s+1)/2];
     const earColor=C===coats.roan?dark:body;
     model.hairRegion(2);
-    loft(profile([[s*.065,2.019,-1.035,.033,.042],[s*.076,2.072,-1.035,.031,.035],
-      [s*.084,2.111,-1.047,.039,.038],[s*.098,2.146,-1.065,.038,.029],
-      [s*.108,2.188,-1.082,.024,.019],[s*.11,2.214,-1.084,.01,.009],
-      [s*.109,2.224,-1.085,.002,.003]]),dark,ear,22,'y',(v,c,i,j,a,t)=>{
-        const rim=smoothstep(i,2,4)*(1-smoothstep(i,9,11));
-        const cup=smoothstep(t,.28,.81)*rim;
-        v.z+=.033*cup;
-        v.x+=s*.01*t*rim;
-        c.lerp(new Color(earColor),.58*(1-smoothstep(i,2,10))+.09*(1-t));
-        c.lerp(new Color(hair),.9*smoothstep(i,8,12)+.4*cup);
-        c.lerp(new Color(0xcf9880),.4*cup*(1-cup*.65));
-        if(t>.38&&t<.75)c.lerp(new Color(shine),.34*rim);
+    loft(profile([[s*.065,2.019,-1.035,.033,.042],[s*.074,2.072,-1.035,.033,.036],
+      [s*.085,2.107,-1.047,.042,.036],[s*.098,2.142,-1.065,.039,.029],
+      [s*.105,2.174,-1.079,.028,.02],[s*.104,2.197,-1.083,.013,.011],
+      [s*.102,2.205,-1.084,.003,.003]]),dark,ear,22,'y',(v,c,i,j,a,t)=>{
+        const rim=smoothstep(i,1,4)*(1-smoothstep(i,8,11));
+        const cup=smoothstep(t,.19,.84)*rim;
+        v.z+=.032*cup;
+        v.x+=s*.005*t*rim;
+        c.lerp(new Color(earColor),.63*(1-smoothstep(i,2,10))+.1*(1-t));
+        c.lerp(new Color(hair),.79*smoothstep(i,8,12)+.27*cup);
+        c.lerp(new Color(0xce8868),.61*cup*(1-cup*.49));
+        if(t>.26&&t<.76)c.lerp(new Color(shine),.45*rim);
         const edge=1-smoothstep(Math.abs(t),.08,.54);
         c.lerp(new Color(hair),edge*.63+.29*smoothstep(i,6,11));
         if(t<0)c.multiplyScalar(1.22+.09*Math.sin(a*6));
       });
     model.hairRegion(false);
-    for(let j=0;j<11;j++) {
-      const f=j/10;
-      const x=s*(.115+.014*sin(PI*f)+.011*sin(PI*f*1.27)), y=2.116+.094*f, z=-1.049-.038*f;
-      cord([[x-s*.009,y-.012,z,.001],[x,y,z,.00075],
-        [x-.001*s,y+.008+.003*sin(j*1.5),z-.002,.00015]],.001,hair,ear,3);
+    for(let j=0;j<14;j++) {
+      const f=j/13, root=.119+.013*sin(2.65*f)+.005*f;
+      const x=s*root, y=2.102+.065*f, z=-1.045-.032*f;
+      const cream=mix(hair,shine,.26+.12*sin(j*4.5));
+      cord([[x-s*.008,y-.008,z,.0009],[x+s*.001,y,z-.006,.00058],
+        [x+s*.002,y+.004+.003*sin(j*1.5),z-.008,.00012]],.001,hair,ear,3);
+      cord([[x-s*.007,y-.008,z-.005,.00085],[x-s*.012,y-.004,z-.014,.00057],
+        [x-s*(.019+.004*sin(8*j)),y+.003*sin(5.78*j),z-.015,.00012]],.001,cream,ear,3);
     }
     if(!tack) continue;
     const bit=[s*.112,1.569,-1.309];
@@ -633,11 +652,12 @@ function buildHead(model,C,H,ears,tack) {
     ring(bit,.032,.0045,steel,H,24);
     cord([[s*.077,1.545,-1.329],[s*.112,1.569,-1.341]],.005,steel,H);
     model.surface();
-    const sidepiece=[[s*.108,1.599,-1.306],[s*.099,1.675,-1.27],
-      [s*.121,1.769,-1.19],[s*.151,1.847,-1.105],[s*.14,1.946,-1.078],
+    const sidepiece=[[s*.108,1.599,-1.306],[s*.093,1.675,-1.27],
+      [s*.117,1.769,-1.19],[s*.162,1.837,-1.117],[s*.146,1.946,-1.078],
       [s*.112,2.018,-1.012],[s*.085,2.063,-.98],[0,2.079,-.98]];
-    cord(profile(sidepiece),.009,leather,H,8);
-    cord(profile(sidepiece).map(([x,y,z])=>[x+s*.007,y,z+.003]),.00145,trim,H,5);
+    const fitted=profile(sidepiece,4);
+    cord(fitted,.008,leather,H,8);
+    cord(fitted.map(([x,y,z])=>[x+s*.007,y,z+.003]),.00125,trim,H,5);
     cord(profile([[s*.135,1.952,-1.07],[s*.161,1.84,-1.03],[s*.138,1.756,-1.024],
       [s*.106,1.704,-.998],[s*.067,1.685,-1.002],[0,1.68,-1.005]]),.007,leather,H,6);
     const brow=profile([[s*.135,1.967,-1.064],[s*.127,1.99,-1.124],[s*.103,2.014,-1.18],
@@ -652,27 +672,50 @@ function buildHead(model,C,H,ears,tack) {
     model.surface();
   }
   if(tack) {
-    loft([[0,1.645,-1.328,.095,.106,leather,H,.5],[0,1.65,-1.325,.095,.107,trim,H,.5],
-      [0,1.67,-1.314,.094,.105,leather,H,.5],[0,1.674,-1.312,.092,.104,leather,H,.5]],leather,H,36);
-    for(const offset of [0,.016]) loft([[0,1.651+offset,-1.325+offset*.5,.096,.108,piping,H,.5],
-      [0,1.654+offset,-1.323+offset*.5,.096,.108,piping,H,.5]],piping,H,32);
+    loft([[0,1.645,-1.316,.094,.105,leather,H,.48],[0,1.65,-1.313,.095,.106,trim,H,.48],
+      [0,1.67,-1.302,.092,.102,leather,H,.48],[0,1.674,-1.30,.09,.101,leather,H,.48]],leather,H,36);
+    for(const offset of [0,.016]) loft([[0,1.651+offset,-1.313+offset*.5,.096-.17*offset,.107-.14*offset,piping,H,.48],
+      [0,1.654+offset,-1.311+offset*.5,.096-.17*offset,.107-.14*offset,piping,H,.48]],piping,H,32);
   }
   model.hairRegion(true);
   oval([0,2.059,-1.038],.049,.031,.065,hair,H,14,7);
   for(let j=-6;j<=6;j++) {
-    const f=j/6, dx=.015*sin(j*10.19), c=mix(hair,glint,.22+.19*cos(j*4.32));
+    const f=j/6, dx=.014*sin(j*10.19), c=mix(hair,glint,.27+.25*cos(j*4.32));
     const arc=profile([[f*.029,2.069,-1.006,.015,.02],[f*.034,2.084+dx*.58,-1.081,.013,.019],
       [f*.044,2.084+dx*.54,-1.152,.012,.015],[f*.046+.014,2.073+dx*.32,-1.191,.01,.014],
-      [f*.041+.012,2.042+dx*.4,-1.219,.009,.011],
-      [f*.041-.005+dx*.54,2.001+.017*f+dx,-1.246+.01*f,.006,.007],
-      [f*.032-.016+dx,1.956+.021*f+dx,-1.265+.009*f,.0006,.001]]);
-    cord(arc,.01,c,H,6);
+      [f*.05+.009,2.042+dx*.4,-1.219,.009,.011],
+      [f*.048-.008+dx*.54,2.001+.017*f+dx,-1.246+.01*f,.006,.007],
+      [f*.042-.019+dx,1.96+.02*f+dx,-1.268+.009*f,.0006,.001]]);
+    cord(arc,.01,c,fringe,6);
     const q=sin(j*2.49), tint=mix(hair,glint,.18+.14*q);
     cord([[f*.025,2.067,-1.017,.005],[f*.034,2.095,-1.031,.0032],
       [f*.042+dx,2.099+.01*q,-1.071,.0024],
-      [f*.049+dx,2.092+.009*q,-1.125,.0012],[f*.047,2.078,-1.168,.00015]],.002,tint,H,4);
+      [f*.049+dx,2.092+.009*q,-1.125,.0012],[f*.047,2.078,-1.168,.00015]],.002,tint,fringe,4);
+    cord(arc.slice(5).map(([x,y,z,w,d],i)=>[x+.006*sin(i*.57+j),y-.002*i,z-d,.00155-.000195*i]),.001,tint,fringe,3);
   }
   model.hairRegion(false);
+  return function expression({time=0,speed=0,phase=0}={},stable) {
+    // A short downstroke and a longer reopening. Both eyes blink together.
+    const elapsed=(time+.31*blaze)%11.6;
+    const since=elapsed-(elapsed<5.64?2.68:elapsed<9.95?5.64:9.95);
+    const blink=smoothstep(since,0,.084)*(1-smoothstep(since,.099,.243));
+    eyelids.scale.y=1-.975*blink;
+    eyelids.rotation.x=-.079*blink;
+    lashes.scale.y=1-.68*blink;
+    lashes.scale.x=1+.079*blink;
+    lashes.rotation.x=-.055*blink;
+    lashes.position.y=lashes.rest.y-H.rest.y-.011*blink;
+    const canter=smoothstep(speed,1,7);
+    const breath=.5+.5*lerp(sin(time*2.07),cos(TAU*phase),canter);
+    muzzle.scale.x=1+.023*breath+.018*canter;
+    muzzle.scale.y=1+.062*breath+.048*canter;
+    fringe.rotation.x=.024*sin(time*1.4)+.061*canter*sin(TAU*phase);
+    fringe.rotation.z=.041*sin(time*1.78)+.025*canter*cos(TAU*phase);
+    ears[0].rotation.y=.087*sin(time*.86);
+    ears[1].rotation.y=.126*cos(time*1.12);
+    // At rest glance towards the stable camera. The bit follows the head.
+    if(stable) H.rotation.y+=(1-canter)*(.075+.047*cos(.69*time+.41*blaze));
+  };
 }
 
 function buildLeg(model,C,spine,s,hind,sock,tack) {
@@ -831,7 +874,7 @@ export function createHorse(coat='bay',{rider=true,tack=true,accent='#164b48',po
   const head=bone('Head',neck,0,1.925,-1.065);
   const ears=sides.map(s=>bone('Ear',head,.073*s,2.04,-1.036));
   buildBody(model,C,spine,neck,pov);
-  buildHead(model,C,head,ears,tack);
+  const expression=buildHead(model,C,head,ears,tack);
   const legs=[0,1,2,3].map(i=>buildLeg(model,C,spine,sides[i%2],i>1,C.socks[i],tack));
   const tail=buildTail(model,C,spine);
   if (tack) saddle(model,spine,accent);
@@ -839,7 +882,11 @@ export function createHorse(coat='bay',{rider=true,tack=true,accent='#164b48',po
   if(tack) reins(model,head,spine,person,pov);
   const horse=model.finish();
   group.add(horse);
-  const update=animator({spine,neck,head,ears,legs,tail,person});
+  const pose=animator({spine,neck,head,ears,legs,tail,person});
+  function update(state) {
+    pose(state);
+    expression(state,!rider&&!pov);
+  }
   update();
   function dispose() {
     horse.geometry.dispose();
@@ -1189,23 +1236,23 @@ function reins(model,head,spine,rider,pov) {
 // Absolute sagittal segment angles in degrees. The outside hind and leading
 // foreleg surround the diagonal pair for the three distinct beats of a canter.
 const canterFore=[
-  [25,22,1],[7,5,0],[-15,-17,-2],[-30,-42,-49],[-23,-71,-88],
-  [6,-76,-103],[35,-53,-89],[46,-16,-53],[43,18,-16],[36,29,5]
+  [30,30,3],[7,5,0],[-17,-20,-8],[-29,-44,-55],[-22,-75,-97],
+  [8,-77,-103],[36,-53,-91],[50,-18,-54],[49,15,-18],[42,32,5]
 ];
 const canterHind=[
-  [44,-28,18,1],[28,-42,7,0],[10,-53,-7,-4],[-4,-58,-25,-40],[-7,-63,-39,-69],
-  [12,-75,-46,-88],[35,-78,-32,-79],[53,-65,-7,-57],[60,-42,18,-27],[54,-25,23,-6]
+  [48,-24,21,3],[27,-40,7,0],[9,-51,-10,-7],[-5,-56,-27,-52],[-3,-65,-39,-80],
+  [20,-77,-36,-84],[44,-74,-16,-68],[61,-52,7,-39],[67,-33,24,-9],[61,-20,30,3]
 ];
 // The forearms come up first. The hocks trail the push off the ground,
 // flex under the body as they cross the rail, then follow the front feet.
 const jumpFore=[
-  [17,-9,-24],[41,-36,-73],[64,-54,-99],[73,-56,-109],[76,-57,-110],
-  [75,-55,-107],[69,-42,-91],[56,-22,-66],[47,6,-37],[37,17,-14],[25,17,0]
+  [17,-9,-24],[48,-44,-78],[72,-63,-107],[76,-63,-113],[77,-58,-111],
+  [76,-56,-108],[70,-47,-95],[57,-24,-71],[46,4,-38],[36,17,-12],[25,17,0]
 ];
 const jumpHind=[
-  [39,-40,6,0],[7,-44,-18,-29],[-10,-57,-41,-68],[-4,-72,-54,-83],
-  [16,-80,-57,-93],[36,-81,-49,-88],[51,-78,-38,-78],[57,-74,-29,-76],
-  [53,-62,-16,-60],[43,-52,-5,-37],[34,-40,6,-9]
+  [39,-40,6,0],[10,-44,-17,-29],[-9,-55,-40,-64],[-4,-70,-53,-81],
+  [16,-80,-57,-93],[36,-81,-49,-88],[52,-80,-37,-81],[63,-83,-27,-89],
+  [61,-78,-15,-77],[47,-58,-4,-44],[34,-40,6,-9]
 ];
 
 function sample(track,t,column,loop) {
@@ -1231,17 +1278,23 @@ function prepareLeg(leg) {
   // A relaxed, slightly open stance keeps the pairs of legs distinct in profile.
   const idle=neutral.map((angle,i)=>angle+(i===bones.length-1?0:leg.s*(hind?1.6:4.2)));
   const {y:uy,z:uz}=upper.position;
-  return function move(phase,stride,gait,progress,air,pitch,roll,lift) {
+  return function move(phase,stride,gait,progress,air,pitch,roll,lift,altitude) {
     const p=phase-delay-Math.floor(phase-delay);
     const stance=p>.62?p-1:p;
     const planted=1-smoothstep(Math.abs(stance-.115),.115,.218);
-    const lead=leg.s>0?6*(1-smoothstep(Math.abs(stance),.03,.17)):0;
+    // Extend a longer stride at the gallop. In collection the forearms
+    // lift more and the hocks gather under the belly sooner.
+    const extension=MathUtils.clamp((stride-4.18)/.27,-1,1);
+    const lengthen=extension*(hind?3:5)*cos(TAU*(p-.89));
+    const fold=extension*(1-smoothstep(Math.abs(p-.63),0,.24));
+    const lead=leg.s>0?6*(1-smoothstep(Math.abs(stance),.05,.23)):0;
     // Keep a small lead in the air too, particularly as the forelegs reach out.
     const reach=hind?.028:.013+.036*smoothstep(progress,.52,.79);
     const t=MathUtils.clamp(progress-leg.s*reach,0,1);
     let y=uy,z=uz,offset=0;
     for(let i=0;i<bones.length;i++) {
-      const angle=sample(running,p,i,true)+(i<bones.length-1?lead:0);
+      const bend=hind?(i===1?-5:0):(i===0?-4:6);
+      const angle=sample(running,p,i,true)+(i<bones.length-1?lead+lengthen+bend*fold:0);
       const a=lerp(idle[i],angle,gait);
       const pose=air?lerp(a,sample(jumping,t,i,false),air):a;
       const delta=(pose-neutral[i])*rad;
@@ -1263,60 +1316,78 @@ function prepareLeg(leg) {
     // Project the shoe's oval onto the sand, including bank on tight turns.
     const radius=Math.sqrt((.087*(sp*c+cp*cr*s))**2+(.066*cp*sr)**2);
     const clearance=1.22+lift+y*cp-z*sp-radius;
-    const track=(hind?.61:-.60)+stride*(stance-.115)-leg.s*.03;
+    // Ease into the plant as the hoof retracts, before locking its
+    // position on the ground for the weighted part of the stride.
+    const plant=stance<0?.029*Math.tanh(stance/.029):stance;
+    const track=(hind?.61:-.60)+stride*(plant-.115)-leg.s*.03;
     const glide=MathUtils.clamp(track-(y*sp+z*cp),-.16,.16)*gait*planted;
-    const minimum=.056*gait*(1-planted);
-    const rise=-Math.min(clearance*planted,clearance-minimum);
-    upper.position.z=uz+(glide*cp-rise*sp)*(1-air);
-    upper.position.y=uy+(rise*cp+glide*sp)*(1-air)/cr;
+    // Take the load gradually through the shoulder and hip. Smooth the
+    // minimum height of the swinging toe to avoid a jerk near the sand.
+    const margin=clearance-.049*gait;
+    const swing=.5*(Math.hypot(margin,.034*gait)-margin);
+    const weight=1-smoothstep(Math.abs(stance-.115),.115,.257);
+    let rise=lerp(swing,-clearance,weight)*(1-air);
+    // Let the hind feet bear the weight until push-off, instead of lifting
+    // all four shoes with the body when the rider first asks for the jump.
+    if(altitude>0 && progress<.17) {
+      const support=hind?smoothstep(progress,.014,.067)*(1-smoothstep(progress,.094,.137)):0;
+      const gap=clearance+rise+altitude;
+      rise-=Math.min(0,gap)+support*MathUtils.clamp(gap,0,.105);
+    }
+    upper.position.z=uz+glide*cp*(1-air)-rise*sp;
+    upper.position.y=uy+(rise*cp+glide*sp*(1-air))/cr;
   };
 }
 
 function animator({spine,neck,head,ears,legs,tail,person}) {
   const legPoses=legs.map(prepareLeg);
-  return function update({time=0,speed=0,phase=time*speed/4.2,jump=0,airborne=false,duration=1.22,lean=0}={}) {
+  return function update({time=0,speed=0,phase=time*speed/4.2,jump=0,airborne=false,
+    duration=1.22,descent=duration/2,altitude=0,landing=0,lean=0}={}) {
     const t=airborne?MathUtils.clamp(jump,0,1):0;
     const air=smoothstep(t,0,.15)*smoothstep(1-t,0,.11), arc=sin(PI*t);
     const gallop=smoothstep(speed,0,3.5), gait=gallop*(1-air);
     // Meet the same leading forefoot as stepFlight on landing, regardless of
     // where in the canter the player took off. Both tracks are airborne at t=.5.
     const stride=3.85+.10*(speed-4);
-    const cycle=t>.5?.344-(1-t)*speed*duration/stride:phase;
+    const cycle=t>.5?.344-2*(1-t)*speed*descent/stride:phase;
     const a=cycle*TAU, breath=sin(2.07*time);
-    const pitch=-.066*gait*cos(a-1.89)+.295*sin(TAU*t)*(1+.19*cos(PI*t));
+    const pitch=-.061*gait*cos(a-1.89)+.283*sin(TAU*t)*(1+.19*cos(PI*t))-.036*landing;
     const roll=MathUtils.clamp(lean,-.25,.25)+.021*gait*sin(a-.58);
-    const lift=gait*(.063*cos(a-5.12)-.013);
+    const lift=gait*(.058*cos(a-5.12)-.013)-.046*landing;
     spine.position.y=1.22+lift;
     spine.rotation.set(pitch,0,roll);
     // Neck reaches over the rail and rises again to balance the descent.
-    const stretch=smoothstep(t,.04,.49)*smoothstep(1-t,.07,.51);
-    neck.rotation.set(.051*gait*cos(a-.68)+.019*breath-.349*stretch-.19*pitch,
+    const stretch=smoothstep(t,.07,.50)*smoothstep(1-t,.04,.46);
+    const nod=.073*gait*cos(a-.42)+.013*breath;
+    const balance=.055*gait*MathUtils.clamp((7.4-speed)/2.5,-1,1);
+    neck.rotation.set(nod+balance-.39*stretch-.23*pitch-.04*landing,
       .39*roll,.017*cos(.96*time));
-    head.rotation.set(-.052*gait*sin(a)-.025*breath+.285*stretch+.116*arc,
-      .035*sin(1.34*time)+.13*(1-gallop)*cos(.82*time)+.26*roll,.019*sin(time));
+    head.rotation.set(-.5*nod-.047*gait*sin(a-.25)-.012*breath+.265*stretch+.104*arc,
+      .023*sin(1.34*time)+.145*(1-gallop)*cos(.82*time)+.26*roll,.016*sin(time));
     for(let i=0;i<ears.length;i++) {
       const twitch=Math.max(0,sin(time*2.71+i*1.28))**12;
       ears[i].rotation.x=.18*twitch+.094*cos(a+.22*i)*gait;
       ears[i].rotation.z=(i===0?1:-1)*.16*twitch;
     }
-    for(const pose of legPoses) pose(cycle,stride,gallop,t,air,pitch,roll,lift);
+    for(const pose of legPoses) pose(cycle,stride,gallop,t,air,pitch,roll,lift,altitude);
     for(let i=0;i<tail.length;i++) {
       const b=a-i*.59;
       const plume=sin(3.83*time-i*.57)*(.026+.038*Math.max(0,cos(time*.97)));
-      tail[i].rotation.x=-(i===0?.36:i===1?.15:-.039)*gallop
-        -(i===0?.34:i===1?.11:-.03)*arc+.051*sin(b)*gait+.013*sin(time*2-i*.67);
+      const trail=sin(PI*MathUtils.clamp((t-.025*i)/(1-.025*i),0,1));
+      tail[i].rotation.x=-(i===0?.35:i===1?.14:-.039)*gallop
+        -(i===0?.27:i===1?.09:-.03)*trail+.043*sin(b)*gait+.013*sin(time*2-i*.67);
       tail[i].rotation.z=plume+.035*cos(b)*gait-.24*roll;
     }
     if(!person) return;
     const {torso,helmet,forearms,pelvis}=person;
     // Rise out of the saddle and release the reins along the crest. Bring
     // the shoulders back before touchdown while keeping the eyes up.
-    const fold=smoothstep(t,0,.42)*smoothstep(1-t,.015,.53);
+    const fold=smoothstep(t,.025,.435)*smoothstep(1-t,.015,.49);
     const drive=smoothstep(speed,5.4,10)*(1-air);
-    torso.position.y=.477+(.024+.025*drive)*gait*(.5+.5*cos(a-2.9))+.091*arc;
+    torso.position.y=.477+(.024+.025*drive)*gait*(.5+.5*cos(a-2.9))+.076*arc;
     torso.position.z=.052+.021*gait*cos(a-.14)-.057*fold-.017*drive;
     pelvis.position.copy(torso.position);
-    torso.rotation.x=-.094-.116*gallop-.158*drive-.075*gait*cos(a-.91)-.789*fold-.6*pitch+.012*breath;
+    torso.rotation.x=-.094-.116*gallop-.158*drive-.075*gait*cos(a-.91)-.789*fold-.6*pitch+.012*breath-.055*landing;
     pelvis.rotation.x=torso.rotation.x*.22;
     torso.rotation.z=-.43*roll;
     torso.rotation.y=.38*roll;

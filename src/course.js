@@ -104,7 +104,7 @@ export function approach(r, f=course[r.next]) {
 
 export function newRound(horse) {
   return {horse,...start,speed:0,turn:0,time:0,phase:0,next:0,rails:0,runouts:0,
-    flight:null,air:0,altitude:0,done:false,recover:0,finish:0,lastJump:-2,scoredAt:0}
+    flight:null,air:0,altitude:0,done:false,recover:0,finish:0,lastJump:-2,touchdown:-2,scoredAt:0}
 }
 export const timeFaults = time => max(0,Math.ceil(time-limit))
 export const faults = r => (r.rails+r.runouts)*4+timeFaults(r.time)
@@ -117,13 +117,21 @@ export function takeoff(r) {
     if(a.distance>a.early) error='Too early'
     else if(a.distance<a.late) error='Too late'
   }
-  // The back feet trail the saddle. Leave enough flight beyond the far
-  // pole even on a collected canter or a diagonal approach to an oxer.
-  const spread=course[r.next].spread
-  const landing=max(a.forward*.61+spread*.16,2.75+spread*.73)
-  const duration=error?1.1:clamp((a.distance+landing)/a.forward,1.02,1.72)
-  r.flight={elapsed:0,duration,number:r.next,error,
-    peak:(error ? .88 : 1.81)+(r.horse.power-70)*.005}
+  if(error) {
+    r.flight={elapsed:0,duration:1.1,number:r.next,error,peak:.88}
+  } else {
+    // A cue from farther out gives the horse time to gather before pushing
+    // off. Centre the bascule over the fence, just ahead of the trailing feet.
+    const {height,spread}=course[r.next]
+    const crossing=spread/a.forward
+    const apex=(a.distance+.12)/a.forward
+    const gather=max(0,apex-.58-.14*crossing)
+    const descent=.51+.56*crossing
+    // Folded legs contribute to clearance. A wider oxer needs a longer
+    // reach, with a little extra lift for a slow or oblique approach.
+    const peak=height-.46+crossing*.54+(r.horse.power-70)*.0015
+    r.flight={elapsed:0,duration:apex+descent,number:r.next,error,peak,gather,apex}
+  }
   r.lastJump=r.time
   return true
 }
@@ -159,12 +167,16 @@ function stepFlight(r,dt,emit) {
   if(!r.flight) return
   const j=r.flight
   j.elapsed+=dt
-  const t=clamp(j.elapsed/j.duration,0,1)
+  const t=j.error ? min(1,j.elapsed/j.duration) : j.elapsed<j.apex
+    ? .5*max(0,j.elapsed-j.gather)/(j.apex-j.gather)
+    : .5+.5*min(1,(j.elapsed-j.apex)/(j.duration-j.apex))
   r.air=t
-  r.altitude=4*j.peak*t*(1-t)
+  const push=min(1,t/.20)
+  r.altitude=4*j.peak*t*(1-t)*push*push*(3-2*push)
   if(t>=1) {
     r.flight=null
     r.air=0
+    r.touchdown=r.time+r.finish
     // Resume on the leading forefoot, regardless of the last stride before takeoff.
     r.phase=Math.floor(r.phase)+.344
     emit('land')

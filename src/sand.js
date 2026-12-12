@@ -240,7 +240,7 @@ export function createSand(scene) {
       current=r;phase=r?.phase??0;air=false
     }
     if(!r) return
-    if(!r.flight && !r.recover && r.speed>1) {
+    if(!r.air && !r.recover && r.speed>1) {
       const c=cos(r.dir),s=sin(r.dir)
       for(const [delay,u,v] of stride) {
         if(air ? v>0 : floor(phase-delay)===floor(r.phase-delay)) continue
@@ -250,7 +250,7 @@ export function createSand(scene) {
       }
     }
     phase=r.phase
-    air=!!r.flight
+    air=r.air>0
     cloud.advance(dt)
   }
 }

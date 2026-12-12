@@ -107,6 +107,8 @@ function select(i) {
 }
 function stable(){
   mode('stable')
+  el('inspect').setAttribute('aria-pressed','false')
+  view.closeUp(false,true)
   select(index)
 }
 function prizeHorse(){
@@ -141,10 +143,18 @@ el('arena').addEventListener('webglcontextlost',()=>{pause();show('error',true)}
 el('back').onclick=()=>{play('tap');mode('home')}
 el('prevHorse').onclick=()=>select(index-1)
 el('nextHorse').onclick=()=>select(index+1)
+el('inspect').onclick=()=>{
+  const close=el('inspect').getAttribute('aria-pressed')!=='true'
+  el('inspect').setAttribute('aria-pressed',String(close))
+  view.closeUp(close,matchMedia('(prefers-reduced-motion: reduce)').matches)
+  play('tap')
+}
 el('horseArea').onpointerdown=e=>{gestureX=e.clientX}
 el('horseArea').onpointerup=e=>{
+  if(e.target.closest('button')) return
   const dx=e.clientX-gestureX
-  if(Math.abs(dx)>45&&!e.target.closest('button')) select(index-Math.sign(dx))
+  if(Math.abs(dx)>45) select(index-Math.sign(dx))
+  else if(Math.abs(dx)<12) el('inspect').click()
 }
 document.querySelectorAll('.change').forEach(b=>b.onclick=stable)
 
@@ -369,14 +379,14 @@ function frame(now) {
   }
   if(count>0) countdown(dt)
   else {
-    const input=inputs(),old=round.phase,wasAirborne=!!round.flight
+    const input=inputs(),old=round.phase,wasAirborne=round.air>0
     let left=dt
     while(left>0) {
       const slice=Math.min(left,1/120)
       step(round,slice,input,event)
       left-=slice
     }
-    if(!wasAirborne&&!round.flight&&round.speed>1.5) footfalls(old,round.phase)
+    if(!wasAirborne&&!round.air&&round.speed>1.5) footfalls(old,round.phase)
   }
   const pos=view.draw(clock,dt,round,snap)
   snap=false

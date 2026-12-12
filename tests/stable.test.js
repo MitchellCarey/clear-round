@@ -63,7 +63,7 @@ test('blocked storage still permits earning and unlocking in the current session
   assert.equal(stable.buy(saffron),true)
   assert.equal(stable.choose(saffron),true)
 })
-test('every horse can jump higher at the faster default canter without overspeed',()=>{
+test('the default canter clears the first vertical with a compact arc',()=>{
   for(const horse of horses){
     const r=newRound(horse)
     for(let i=0;i<600&&approach(r).distance>4.3;i++) step(r,1/120,{x:0,y:0})
@@ -75,7 +75,7 @@ test('every horse can jump higher at the faster default canter without overspeed
       step(r,1/120,{x:0,y:0})
       apex=Math.max(apex,r.altitude)
     }
-    assert.ok(apex>=1.81)
+    assert.ok(apex>1 && apex<1.12)
     assert.equal(r.next,1)
     assert.equal(r.rails,0)
   }

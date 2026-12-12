@@ -205,16 +205,26 @@ export function createView(canvas) {
     saddle=enabled
     scene.add(horse.group)
   }
-  function portrait(time) {
+  let zoom=0,zoomTarget=0
+  function closeUp(enabled,instant=false) {
+    zoomTarget=enabled?1:0
+    if(instant) zoom=zoomTarget
+  }
+  function portrait(time,dt) {
     const tall=width/height<1.13
     const x=-15,z=-42
     horse.group.position.set(x,0,z)
-    horse.group.rotation.y=1.88+Math.sin(time*.34)*.08
+    horse.group.rotation.y=1.88
     horse.update({time,speed:0})
-    camera.position.set(x,1.48,z+5.8)
-    camera.lookAt(x,1.18,z)
+    // Ease from the conformation view into a three-quarter portrait. Keep
+    // the camera steady so the horse can turn, blink and breathe freely.
+    zoom+=clamp(zoomTarget-zoom,-dt*2.3,dt*2.3)
+    const blend=zoom*zoom*(3-2*zoom)
+    camera.position.set(x-2.56*blend,1.48+.32*blend,z+5.8-3.25*blend)
+    camera.lookAt(x-1.08*blend,1.18+.65*blend,z+.35*blend)
     const fieldHeight=tall?Math.max(4.85,4.25*height/width):Math.max(3.72,7.5*height/width)
-    camera.fov=2*Math.atan(fieldHeight/11.6)*180/PI
+    const closeHeight=tall?Math.max(2.58,1.32*height/width):Math.max(1.44,2.5*height/width)
+    camera.fov=2*Math.atan(T.MathUtils.lerp(fieldHeight/11.6,closeHeight/5.3,blend))*180/PI
     camera.setViewOffset(width,height,tall?0:-width*.185,tall?height*.155:0,width,height)
     ground(time,camera,x,z,-horse.group.rotation.y,true)
   }
@@ -222,18 +232,20 @@ export function createView(canvas) {
     const {x,z,speed,altitude:y}=r
     horse.group.position.set(x,y,z)
     horse.group.rotation.y=-r.dir
-    horse.update({time,speed,phase:r.phase,jump:r.air,airborne:!!r.flight,
+    const landing=sin(PI*clamp((r.time+r.finish-r.touchdown)/.29,0,1))**2
+    horse.update({time,speed,phase:r.phase,jump:r.air,airborne:r.air>0,altitude:y,landing,
+      descent:r.flight?.apex?r.flight.duration-r.flight.apex:undefined,
       duration:r.flight?.duration,lean:-r.turn*.122})
     const tall=width<height
     const aim=guidance(r)
     const bend=clamp(angle(aim.heading-r.dir),-.6,.6)
     const wanted=r.dir+bend*(r.finish?0:saddle?.12:.22)
     dir=snap?wanted:dir+angle(wanted-dir)*(1-Math.exp(-dt*(saddle?16:9)))
-    const stride=sin(r.phase*2*PI)*(r.flight?0:speed/7)
+    const stride=sin(r.phase*2*PI)*(r.air?0:speed/7)
     const arc=sin(PI*r.air)
     // Ease around the quarter during the jump, keeping the obstacle in view.
     // Continue the same motion through the finish instead of snapping back.
-    const swing=(tall?.21:.33)*arc**2
+    const swing=(tall?.16:.26)*arc**2
     const finish=1-Math.exp(-1.45*r.finish)
     const rotation=saddle?dir:dir-.18-swing-(.8-swing)*finish
     const forwardX=sin(rotation),forwardZ=-cos(rotation)
@@ -243,7 +255,7 @@ export function createView(canvas) {
       // Set the eye just above the neck. The rider rises with the withers,
       // folds forward over the crest, and keeps looking down the line.
       const tilt=sin(2*PI*r.air)
-      const eye=2.68+y*.93+stride*.038+.13*tilt
+      const eye=2.68+y*.93+stride*.038+.1*tilt-.05*landing
       const lean=.046*r.turn
       const ahead=.06*arc-.05
       camera.position.set(x+ahead*sin(r.dir)+lean*cos(r.dir),eye,z-ahead*cos(r.dir)+lean*sin(r.dir))
@@ -257,7 +269,7 @@ export function createView(canvas) {
       follow+=(length-follow)*(snap?1:1-Math.exp(-4*dt))
       // Keep a low sightline over the rails so the gap below the trailing
       // hooves stays visible, particularly above the second rail of an oxer.
-      camera.position.set(x-forwardX*follow,(tall?3.78:3.54)-.28*arc**2+stride*.036,z-forwardZ*follow)
+      camera.position.set(x-forwardX*follow,(tall?3.78:3.54)-.22*arc**2+stride*.03,z-forwardZ*follow)
       camera.fov=(tall?68:52)+clamp(speed-6.5,0,4)*1.25
       const aimDir=rotation+.08-.16*(arc**2+(1-arc**2)*finish)
       look.set(x+sin(aimDir)*3.4,(tall?.92:1.04)+y*.48+stride*.016,z-cos(aimDir)*3.4)
@@ -283,7 +295,7 @@ export function createView(canvas) {
     }
   }
   function draw(time,dt,r,snap=false) {
-    if(stable) portrait(time)
+    if(stable) portrait(time,dt)
     else ride(r,time,dt,snap)
     shadow(horse)
     route(stable?null:r,time)
@@ -291,6 +303,6 @@ export function createView(canvas) {
     renderer.render(scene,camera)
     return marker
   }
-  return {select,setSaddle,resize,draw,knock:(i,speed,side)=>fences[i].knock(speed,side),
+  return {select,setSaddle,closeUp,resize,draw,knock:(i,speed,side)=>fences[i].knock(speed,side),
     quality:value=>{scale=value;resize()}}
 }
