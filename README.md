@@ -18,7 +18,9 @@ The camera starts behind the horse and rider. Switch to the rider’s view at an
 | Switch between rider and chase views | Tap the camera | C |
 | Pause and resume | Use the pause button | Escape |
 
-Follow the blue chevrons on the sand. The floating number marks the next fence. Let the stick return to centre for a steady canter. Approach straight and watch the timing bar. Jump power widens the timing window, speed affects your pace, and agility helps you turn.
+Follow the blue chevrons to the numbered fence. Centre the stick for a steady canter. Hold it forward for a longer stride and jump farther out, or pull back and jump closer. The orange arrow on the sand and the timing bar move with your pace. Tap **Jump** on green. A mistimed jump drops a pole. More jump power widens the timing window, speed affects pace and agility helps you turn.
+
+You can cut a corner by jumping diagonally. Aim through the centre of both rails and choose your line before takeoff. The sharper the angle, the less room you have for a timing or steering error. Try a diagonal across fences 10 and 11 for a shorter rollback.
 
 Each fallen fence or missed approach adds four faults. A run-out returns you to the approach for another attempt. Each started second beyond the time allowance adds one fault. Eleven simulated riders compete with you. Fewest faults wins, with elapsed time breaking ties.
 

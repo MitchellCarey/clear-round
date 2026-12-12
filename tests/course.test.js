@@ -58,12 +58,12 @@ for (const horse of horses) {
 
 for (const [reason, pace, trigger] of [
   ['No jump', 0, () => false],
-  ['Too fast', 1, a => a.distance <= a.ideal],
-  ['Too slow', -1, a => a.distance <= a.ideal],
+  ['Too late', 1, a => a.distance <= 4.4],
+  ['Too early', -1, a => a.distance <= 4.4],
   ['Too early', 0, a => a.distance <= a.early + .3],
   ['Too late', 0, a => a.distance <= a.late - .3],
 ]) {
-  test(reason + ' drops a rail for exactly four faults', () => {
+  test(`${reason} at stick position ${pace} drops a rail for exactly four faults`, () => {
     const r = newRound(horses[0])
     const hits = []
     for (let i = 0; i < 1200 && !r.next; i++) {
@@ -77,6 +77,59 @@ for (const [reason, pace, trigger] of [
     assert.equal(faults(r), 4)
   })
 }
+
+test('pulling back, releasing and pushing forward each reward a different takeoff', () => {
+  for (const horse of horses) {
+    const passes = [-1, 0, 1].map(y => {
+      const r = newRound(horse)
+      const input = { x: 0, y }
+      while (r.time < 8 && approach(r).distance > approach(r).ideal) step(r, 1/120, input)
+      const a = approach(r)
+      assert.ok(a.ready && takeoff(r))
+      while (r.flight) step(r, 1/120, input)
+      assert.equal(r.next, 1)
+      assert.equal(faults(r), 0)
+      return a
+    })
+    const [slow, steady, fast] = passes
+    assert.ok(slow.forward < steady.forward && steady.forward < fast.forward)
+    assert.ok(slow.ideal + 1 < steady.ideal && steady.ideal + 1 < fast.ideal)
+    assert.ok(slow.early < fast.late)
+    assert.ok((fast.early-fast.late)/fast.forward < (steady.early-steady.late)/steady.forward)
+  }
+})
+
+function diagonal(degrees, speed, index, offset=0, adjustment=0) {
+  const f = course[index], heading = degrees*Math.PI/180
+  const r = {...newRound(horses[0]), next:index, speed, dir:f.dir+heading}
+  const length = (approach(r).ideal+adjustment)/Math.cos(heading)
+  r.x = f.x - length*Math.sin(r.dir) - offset*f.dz
+  r.z = f.z + length*Math.cos(r.dir) + offset*f.dx
+  const a = approach(r)
+  assert.ok(takeoff(r))
+  const hits = []
+  for (let i=0; i<240 && r.next===index; i++) {
+    step(r,1/120,{x:1,y:0}, (event, why) => hits.push([event, why]))
+  }
+  assert.equal(r.next, index+1)
+  assert.ok(Math.abs(angle(r.dir-f.dir-heading)) < 1e-9, 'heading is committed in the air')
+  return {a, hits, penalty:faults(r)}
+}
+
+test('angled clears require a tighter stride and room inside both wings', () => {
+  for (const side of [-1, 1]) {
+    const straight = diagonal(0, 7.4, 11)
+    const cut = diagonal(side*30, 7.4, 11)
+    assert.ok(cut.a.ready && cut.penalty===0)
+    assert.ok(cut.a.early-cut.a.late < .8*(straight.a.early-straight.a.late))
+    assert.equal(diagonal(0, 7.4, 11, 0, 1.1).penalty, 0)
+    assert.deepEqual(diagonal(side*30, 7.4, 11, 0, 1.1).hits, [['rail','Too early']])
+    assert.deepEqual(diagonal(side*30, 7.4, 11, 1.05).hits, [['rail','Off centre']])
+    assert.deepEqual(diagonal(side*39, 7.4, 11).hits, [['rail','Too steep']])
+    assert.deepEqual(diagonal(side*33, 10, 11).hits, [['rail','Too fast']])
+    assert.deepEqual(diagonal(side*33, 5.55, 11).hits, [['rail','Too slow']])
+  }
+})
 
 test('leaving the course costs time and a run-out, then retries the same fence', () => {
   const r = newRound(horses[0])

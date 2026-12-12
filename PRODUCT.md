@@ -8,6 +8,8 @@ The rider picks a horse by its stats, steers around a Grand Prix sand arena and 
 
 Six horses are available from the start. Each victory awards £1,000 of game money towards three stronger horses. The browser stores prize money, purchases and riding preferences locally.
 
+The left stick controls steering and pace. Taking off farther out at speed or closer in at a collected canter can both produce a clear jump. Angled approaches can shorten the course but require tighter timing and a line through both rails.
+
 ## Stack
 Use a static, self-contained web build on GitHub Pages. Implementation choices are Three.js, JavaScript and Vite. Competitors are simulated. No account is required.
 

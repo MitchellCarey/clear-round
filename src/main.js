@@ -156,7 +156,7 @@ function begin(){
   count=3
   lastCall=0
   feedbackTime=0
-  el('count').querySelector('span').textContent=isTouch?'Steer left or right · Jump on green':'Arrow keys to steer · Space to jump on green'
+  el('count').querySelector('span').textContent=isTouch?'↑ Faster   ↓ Slower   ·   Jump on green':'Arrow keys to ride · Space to jump on green'
   show('prompt',false)
   show('count',true)
   reveal=true
@@ -217,8 +217,8 @@ function move(e){
   const scale=Math.max(1,Math.hypot(dx,dy))
   knob.style.transform='translate('+dx*radius/scale+'px,'+dy*radius/scale+'px)'
   const axis=(a,dead)=>Math.sign(a)*clamp((Math.abs(a)-dead)/(1-dead),0,1)
-  stick.x=axis(dx/scale,.115)
-  stick.y=-axis(dy/scale,.22)
+  stick.x=axis(dx/scale,.13)
+  stick.y=-axis(dy/scale,.115)
 }
 stickEl.onpointerdown=e=>{
   e.preventDefault()
@@ -268,7 +268,7 @@ function notify(text,bad=false) {
 function event(type,reason,num,side){
   play(type)
   if(type==='land') return
-  if(type==='clear') notify('Clear!')
+  if(type==='clear') notify(side>=.28?'Clear · '+Math.round(side*180/Math.PI)+'°':'Clear!')
   if(type==='miss'||type==='rail') {
     if(type==='rail') view.knock(num,round.speed,side)
     notify(reason+'  +4',true)
@@ -284,6 +284,9 @@ function updateHUD(pos){
   write(el('penalty'),faults(r))
   el('penalty').classList.toggle('bad',faults(r)>0)
   write(el('speed'),Math.round(r.speed*3.6))
+  const pace=inputs().y
+  stickEl.classList.toggle('forward',pace>0)
+  stickEl.classList.toggle('back',pace<0)
   show('prompt',feedbackTime>clock)
   show('count',count>0||r.time<.62)
   const f=course[r.next]
@@ -298,18 +301,22 @@ function updateHUD(pos){
   marker.classList.toggle('edge',!!pos.edge)
   marker.classList.toggle('reverse',pos.edge<0)
   write(marker.querySelector('b'),r.next+1)
-  const dist=Math.hypot(f.x-r.x,f.z-r.z)
-  write(marker.querySelector('span'),Math.round(dist)+' m')
+  const dist=a.aligned&&a.distance>0?a.distance/a.cosine:Math.hypot(f.x-r.x,f.z-r.z)
+  write(marker.querySelector('span'),dist.toFixed(dist<10?1:0)+' m')
   const visible=active&&!r.flight&&dist<=15
   cue.hidden=!visible
   if(visible){
     const call=el('callout')
-    const label=ready?'Jump now':!a.aligned?'Line up':a.pace|| (a.distance<a.late?'Too late':'Get ready')
-    write(call,label)
-    call.className=ready?'good':label==='Get ready'?'':'bad'
-    cue.querySelector('i').style.left=(1-a.early/15)*100+'%'
-    cue.querySelector('i').style.width=(a.early-a.late)/15*100+'%'
-    cue.querySelector('em').style.left=clamp(1-a.distance/15,0,1)*100+'%'
+    const warning=a.steep?'Too steep':!a.aligned?'Line up':a.pace||(a.distance<a.late?'Too late':'')
+    write(call,ready?'Jump now':warning||'Jump at '+(a.ideal/a.cosine).toFixed(1)+' m')
+    call.className=ready?'good':warning?'bad':''
+    const band=cue.querySelector('i')
+    band.hidden=!a.aligned||!!a.pace
+    if(!band.hidden){
+      band.style.left=(1-a.early/(15*a.cosine))*100+'%'
+      band.style.width=(a.early-a.late)/(15*a.cosine)*100+'%'
+    }
+    cue.querySelector('em').style.left=clamp(1-dist/15,0,1)*100+'%'
   }
 }
 function result(){

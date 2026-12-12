@@ -73,18 +73,33 @@ export function approach(r, f=course[r.next]) {
   const distance=x*f.dx+z*f.dz
   const side=x*f.dz-z*f.dx
   const heading=angle(r.dir-f.dir)
-  const aligned=cos(heading)>.67 && abs(side+distance*Math.tan(heading))<2.1
+  const cosine=cos(heading), slope=Math.tan(heading)
+  // Project the chosen line through BOTH rails. At an angle, the horse
+  // needs more of the opening and traverses it sideways across the spread.
+  const offset=side+distance*slope
+  const skew=abs(slope)*f.spread*.5
+  const steep=abs(heading)>.74-.07*f.spread
+  const cut=clamp((abs(heading)-.08)/.66,0,1)
+  const room=2.10-.40/max(.25,cosine)-skew-.48*cut
+  const aligned=!steep&&abs(offset)<=room
+
+  // Distances are measured normal to the rail, including on a diagonal.
+  // A longer stride moves the whole window back. Rushing, cutting the
+  // corner or aiming near a wing progressively reduces the timing margin.
   const speed=r.speed, power=(r.horse.power-70)/30
-  const forward=speed*cos(heading)
-  const ideal=clamp(forward*.61,2.75,5.25)+f.spread*.12
-  // Match the timing window to the new canter, including a little more
-  // room for forward riders on powerful horses over wide oxers.
-  const tolerance=1.61 + .68*power - f.spread*.115 - (f.height-1.50)*1.1
-  // Leave room to fold the forelegs before the first pole of a spread.
-  const early=ideal+tolerance, late=max(ideal-tolerance,.89+f.spread*.5+forward*.20)
-  const pace=speed>8.18+power*.66 ? 'Too fast' : forward<5.13-power*.38+f.spread*.48 ? 'Too slow' : ''
+  const forward=speed*cosine
+  const pace=speed>11.05-1.35*cut**2-.20*f.spread ? 'Too fast'
+    : forward<4.55-power*.28+f.spread*.51 ? 'Too slow' : ''
+  const stride=clamp(.61*speed+.15*(speed-7.3),2.75,7.2)
+  const fold=.89+f.spread*.5+max(0,forward)*.20
+  const ideal=max(fold+.28,stride*cosine+f.spread*.14)
+  const margin=1.38+.54*power-.11*f.spread-(f.height-1.50)
+  const rhythm=clamp(1-(speed<7.3?.23:.08)*abs(speed-7.3),.45,1)
+  const precision=(1-.57*cut)*(1-.25*cut*clamp(abs(offset)/max(room,.1),0,1))
+  const tolerance=margin*rhythm*precision
+  const early=ideal+tolerance, late=max(ideal-tolerance,fold)
   const ready=aligned && !pace && distance<=early && distance>=late
-  return {distance,side,aligned,heading,forward,ideal,early,late,pace,ready}
+  return {distance,side,heading,cosine,offset,skew,steep,aligned,forward,ideal,early,late,pace,ready}
 }
 
 export function newRound(horse) {
@@ -97,7 +112,7 @@ export const faults = r => (r.rails+r.runouts)*4+timeFaults(r.time)
 export function takeoff(r) {
   if(r.flight||r.done||r.finish||r.recover||r.time-r.lastJump<1.18) return false
   const a=approach(r)
-  let error=a.pace
+  let error=a.steep?'Too steep':!a.aligned?'Off centre':a.pace
   if(!error) {
     if(a.distance>a.early) error='Too early'
     else if(a.distance<a.late) error='Too late'
@@ -170,23 +185,24 @@ export function step(r,dt,input,emit=()=>{}) {
   const gain=(r.horse.agility-70)/30
   const speed=(r.horse.speed-70)/30
   const canter=7.05+speed*.87
-  const target=canter + (pace>0?pace*(2.9+speed*.36):pace*3.65) - abs(steer)*.72
-  const velocity=target>r.speed?4.45:5.95
+  const collected=5.55+speed*.36, gallop=9.65+speed
+  const target=canter + pace*(pace>0?gallop-canter:canter-collected) - abs(steer)*.72
+  const velocity=target>r.speed?4.8:6.1
   if(!r.flight) r.speed+=clamp(target-r.speed,-velocity*dt,velocity*dt)
   const error=angle(g.heading-r.dir)
   const rate=1.58+gain*.48-max(0,r.speed-7)*.11
   let turn=steer*rate
-  // Soft rein assist catches small drift, leaving the rider in charge of turns.
-  if(abs(steer)<.16 && abs(error)<.60 && g.away<5.5) {
+  // Keep the rider's chosen line when it already passes through the fence.
+  // The blue arrows suggest a route but cannot pull a diagonal jump straight.
+  const linedUp=prev.distance>0 && prev.distance<16 && prev.aligned
+  if(!linedUp && abs(steer)<.16 && abs(error)<.60 && g.away<5.5) {
     turn+=clamp(error*2.6,-.21,.21)
   }
-  if(prev.distance>0 && prev.distance<8.5 && abs(prev.side)<2.25 &&
-      abs(prev.heading)<.55 && abs(steer)<.44 && !r.flight) {
-    turn=clamp((atan2(-prev.side,max(2.6,prev.distance))-prev.heading)*4,-1.16,1.16)
+  if(r.flight) r.turn*=Math.exp(-dt*18)
+  else {
+    r.turn+=(turn-r.turn)*(1-Math.exp(-dt*12))
+    r.dir=angle(r.dir+r.turn*dt)
   }
-  if(r.flight) turn*=.09
-  r.turn+=(turn-r.turn)*(1-Math.exp(-dt*(r.flight?24:12)))
-  r.dir=angle(r.dir+r.turn*dt)
   r.x+=sin(r.dir)*r.speed*dt
   r.z-=cos(r.dir)*r.speed*dt
   r.phase+=dt*r.speed/(3.85+.10*(r.speed-4))
@@ -202,24 +218,24 @@ export function step(r,dt,input,emit=()=>{}) {
   }
   const contact=.47+f.spread*.5
   if(prev.distance>contact && now.distance<=contact && abs(now.side)<4.0){
-    const offset=now.side+contact*Math.tan(now.heading)
-    if(abs(offset)>1.92 || abs(now.heading)>.87) {
+    const offset=now.offset
+    if(abs(offset)+now.skew>1.92 || abs(now.heading)>.87) {
       returnToLine(r,emit,'Run-out')
       return
     }
     let why=''
     if(!r.flight||r.flight.number!==r.next) why=r.time-r.lastJump<1.6?'Too early':'No jump'
     else why=r.flight.error
-    if(abs(now.heading)>.62) why='Bad angle'
+    if(!why&&!now.aligned) why=now.steep?'Too steep':'Off centre'
     if(why){r.rails++;emit('rail',why,r.next,offset/2)}
-    else emit('clear',null,r.next)
+    else emit('clear',null,r.next,abs(now.heading))
     r.next++
     r.scoredAt=r.time
     if(r.next===course.length) r.finish=.001
     return
   }
   if(abs(r.x)>43.8 || abs(r.z)>62.8) returnToLine(r,emit,'Arena boundary')
-  else if(g.away>10 || (g.nearest.d>lines[r.next].length-6 && now.distance<contact-.1))
+  else if(g.away>14 || (g.nearest.d>lines[r.next].length-6 && now.distance<contact-.1))
     returnToLine(r,emit,'Missed fence')
   else if(r.time-r.scoredAt>1.1) {
     for(const other of course) {

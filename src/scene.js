@@ -3,7 +3,7 @@ import {createVenue} from './venue.js'
 import {createSand} from './sand.js'
 import {createHorse} from './horse.js'
 import {createFence} from './fences.js'
-import {course, lines, angle, clamp, atDistance, guidance} from './course.js'
+import {course, lines, angle, clamp, atDistance, guidance, approach} from './course.js'
 
 const {sin,cos,PI} = Math
 const up=new T.Vector3(0,1,0)
@@ -100,26 +100,29 @@ function makeShadow(scene){
 }
 
 function makeRoute(scene) {
-  // Repeating V's lie on the actual course line. Gold marks the take-off area.
+  // Blue chevrons suggest the normal course. The last one follows the
+  // actual stride and heading, including when cutting across an oxer.
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute([
     -.84,0,.26,0,0,-.42,.84,0,.26,.84,0,.65,0,0,.04,-.84,0,.65
   ],3))
   geo.setIndex([0,1,4,4,5,0,1,2,3,3,4,1])
   const dummy=new T.Object3D()
+  const takeoff=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}))
+  takeoff.scale.setScalar(1.32)
+  takeoff.renderOrder=2
+  scene.add(takeoff)
   const trails=lines.map(line=>{
-    const steps=Math.floor((line.length-4)/2.9)
-    const mat=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide,transparent:true,opacity:.84,depthWrite:false})
+    const steps=Math.floor((line.length-8.5)/2.9)
+    const mat=new T.MeshBasicMaterial({color:0x285873,side:T.DoubleSide,transparent:true,opacity:.84,depthWrite:false})
     const mesh=new T.InstancedMesh(geo,mat,steps)
     for(let i=0;i<steps;i++) {
-      const d=line.length-4.2-i*2.9
+      const d=line.length-8.5-i*2.9
       const p=atDistance(line,d)
       dummy.position.set(p.x,.042,p.z)
       dummy.rotation.y=-p.dir
-      dummy.scale.setScalar(i===0?1.27:1)
       dummy.updateMatrix()
       mesh.setMatrixAt(i,dummy.matrix)
-      mesh.setColorAt(i,new T.Color(i===0?0xf37518:0x285873))
     }
     mesh.renderOrder=1
     mesh.visible=false
@@ -128,11 +131,28 @@ function makeRoute(scene) {
   })
   return (r,time)=>{
     const n=r?.next
+    takeoff.visible=false
     trails.forEach((m,i)=>{
       m.visible=i===n||i===n+1
       if(!m.visible) return
       m.material.opacity=i===n?.83+.12*sin(time*4):.31
-      m.count=i===n ? clamp(Math.ceil((lines[n].length-guidance(r).nearest.d-4.2)/2.9)+1,0,m.instanceMatrix.count) : m.instanceMatrix.count
+      m.count=m.instanceMatrix.count
+      if(i!==n) return
+      const f=course[n],a=approach(r)
+      const remaining=lines[n].length-guidance(r).nearest.d
+      m.count=clamp(Math.ceil((remaining-8.5)/2.9)+1,0,m.count)
+      if(remaining<1.8||r.flight?.number===n) return
+      takeoff.visible=true
+      if(a.aligned&&remaining<16){
+        const reach=(a.distance-a.ideal)/a.cosine
+        takeoff.position.set(r.x+sin(r.dir)*reach,.045,r.z-cos(r.dir)*reach)
+        takeoff.rotation.y=-r.dir
+      }else{
+        takeoff.position.set(f.x-f.dx*a.ideal,.045,f.z-f.dz*a.ideal)
+        takeoff.rotation.y=-f.dir
+      }
+      takeoff.material.color.setHex(a.ready?0x3beb91:remaining<16&&(!a.aligned||a.pace)?0x285873:0xff8414)
+      takeoff.material.opacity=m.material.opacity
     })
   }
 }
