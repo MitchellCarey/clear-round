@@ -2,6 +2,8 @@
 
 [Play the game](https://mitchellcarey.github.io/clear-round/)
 
+![Scan to play Clear Round on your phone](play.png)
+
 A mobile 3D show jumping game. Choose one of six horses, then ride a 12-fence Grand Prix course in the mountains. Fences range from 1.50 to 1.60 metres. A round has a 72-second time allowance.
 
 ## Riding
