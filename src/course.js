@@ -9,7 +9,10 @@ export const horses = [
   {name:'Ember', breed:'Selle Français', coat:'chestnut', color:'#144751', speed:98, power:78, agility:72},
   {name:'Onyx', breed:'Hanoverian', coat:'black', color:'#811f39', speed:85, power:73, agility:98},
   {name:'Solstice', breed:'Irish Sport Horse', coat:'palomino', color:'#30265c', speed:90, power:86, agility:76},
-  {name:'Domino', breed:'Pinto Warmblood', coat:'pinto', color:'#813052', speed:74, power:85, agility:94}
+  {name:'Domino', breed:'Pinto Warmblood', coat:'pinto', color:'#813052', speed:74, power:85, agility:94},
+  {name:'Saffron', breed:'Irish Sport Horse', coat:'buckskin', color:'#0b4e49', speed:89, power:96, agility:96, price:1000},
+  {name:'Sterling', breed:'Belgian Warmblood', coat:'roan', coatLabel:'Blue roan', color:'#263973', speed:96, power:100, agility:93, price:2000},
+  {name:'Regent', breed:'Oldenburg', coat:'seal', coatLabel:'Seal brown', color:'#761932', speed:100, power:100, agility:100, price:3000}
 ]
 export const limit = 72
 export const start = {x:-31,z:51,dir:0}
@@ -72,10 +75,12 @@ export function approach(r, f=course[r.next]) {
   const heading=angle(r.dir-f.dir)
   const aligned=cos(heading)>.67 && abs(side+distance*Math.tan(heading))<2.1
   const speed=r.speed, power=(r.horse.power-70)/30
-  const ideal=clamp(speed*.55,2.65,4.7)+f.spread*.12
-  const tolerance=1.48 + .53*power - f.spread*.115 - (f.height-1.50)*1.1
+  const ideal=clamp(speed*.58,2.75,5.10)+f.spread*.12
+  // Match the timing window to the new canter, including a little more
+  // room for forward riders on powerful horses over wide oxers.
+  const tolerance=1.61 + .68*power - f.spread*.115 - (f.height-1.50)*1.1
   const early=ideal+tolerance, late=max(ideal-tolerance,.47+f.spread*.5+speed*.15)
-  const pace=speed>7.65+power*.55 ? 'Too fast' : speed<4.95-power*.4 ? 'Too slow' : ''
+  const pace=speed>8.18+power*.66 ? 'Too fast' : speed<5.13-power*.38 ? 'Too slow' : ''
   const ready=aligned && !pace && distance<=early && distance>=late
   return {distance,side,aligned,heading,ideal,early,late,pace,ready}
 }
@@ -95,9 +100,9 @@ export function takeoff(r) {
     if(a.distance>a.early) error='Too early'
     else if(a.distance<a.late) error='Too late'
   }
-  const duration=error?1.1:clamp(1.1+(a.distance-a.ideal)/r.speed,.96,1.32)
+  const duration=error?1.1:clamp(1.16+(a.distance-a.ideal)/r.speed,.98,1.38)
   r.flight={elapsed:0,duration,number:r.next,error,
-    peak:(error ? .80 : 1.21)+(r.horse.power-70)*.005}
+    peak:(error ? .88 : 1.41)+(r.horse.power-70)*.005}
   r.lastJump=r.time
   return true
 }
@@ -156,12 +161,12 @@ export function step(r,dt,input,emit=()=>{}) {
   const steer=input.x, pace=input.y
   const gain=(r.horse.agility-70)/30
   const speed=(r.horse.speed-70)/30
-  const canter=6.33+speed*.70
-  const target=canter + (pace>0?pace*(2.9+speed*.36):pace*3.15) - abs(steer)*.72
-  const velocity=target>r.speed?3.9:5.5
+  const canter=7.05+speed*.87
+  const target=canter + (pace>0?pace*(2.9+speed*.36):pace*3.65) - abs(steer)*.72
+  const velocity=target>r.speed?4.45:5.95
   if(!r.flight) r.speed+=clamp(target-r.speed,-velocity*dt,velocity*dt)
   const error=angle(g.heading-r.dir)
-  const rate=1.58+gain*.43-max(0,r.speed-6)*.11
+  const rate=1.58+gain*.48-max(0,r.speed-7)*.11
   let turn=steer*rate
   // Soft rein assist catches small drift, leaving the rider in charge of turns.
   if(abs(steer)<.16 && abs(error)<.60 && g.away<5.5) {
@@ -229,7 +234,7 @@ const entries=[
 
 export function standings(r,random=Math.random) {
   const board=entries.map(([rider,horse],i)=>{
-    const time=Math.round((58.5+random()*10+i*.47)*100)/100
+    const time=Math.round((55.5+random()*9+i*.47)*100)/100
     const dropped=i<2?0:Math.floor(random()*3+i/6)
     return {rider,horse,time,faults:4*dropped+timeFaults(time)}
   })

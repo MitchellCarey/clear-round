@@ -19,7 +19,7 @@ const designs = [
   [0x172d56, 0xe0a03e, 'arch', 'cross', 0xff3145],
 ]
 
-// Bake all parts of a rigid object into one flat-shaded vertex-colour mesh.
+// Bake all parts of a rigid object into one mesh with painted wood grain.
 // Even the flowers, numbers and flags use the same material.
 const box = new THREE.BoxGeometry()
 const ball = new THREE.IcosahedronGeometry(.5)
@@ -28,23 +28,52 @@ const point = new THREE.ConeGeometry(.5, 1, 4, 1, false, PI / 4)
 const cylinder = new THREE.CylinderGeometry(.5, .5, 1, 8)
 const pole = new THREE.CylinderGeometry(.5, .5, 1, 12, 1, true)
 const cap = new THREE.CircleGeometry(.5,12)
-const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .83 })
+function paintedGrain(){
+  const size=256, pixels=new Uint8Array(size*size*4)
+  let seed=97
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const bend=Math.sin(x*PI/128)+.32*Math.sin(x*PI/32)
+    const grain=Math.sin(y*PI*29/128+bend*1.7+Math.sin(y*PI/32)*4)
+    const tone=Math.min(255,238+grain*8+random()*14-(random()<.005?random()*50:0))
+    const i=(x+y*size)*4
+    pixels[i]=pixels[i+1]=pixels[i+2]=tone
+    pixels[i+3]=255
+  }
+  const texture=new THREE.DataTexture(pixels,size,size)
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping
+  texture.minFilter=THREE.LinearMipmapLinearFilter
+  texture.magFilter=THREE.LinearFilter
+  texture.generateMipmaps=true
+  texture.needsUpdate=true
+  return texture
+}
+const paint = new THREE.MeshStandardMaterial({ vertexColors:true, map:paintedGrain(), roughness:.52 })
 const shade = new THREE.MeshBasicMaterial({color: 0x101822, transparent: true, opacity: .23, depthWrite: false})
 const color = new THREE.Color(), v = new THREE.Vector3(), transform = new THREE.Matrix4()
 const rotation = new THREE.Quaternion(), origin = new THREE.Vector3(), scale = new THREE.Vector3()
 const up = new THREE.Vector3(0, 1, 0), angles = new THREE.Euler()
+const normalMatrix=new THREE.Matrix3(), nrm=new THREE.Vector3()
 
 class Model {
   coords = []
   colors = []
+  normals = []
+  uvs = []
   part(geometry, tint, x,y,z, w,h,d, rz=0, rx=0, ry=0) {
-    const {index, attributes:{position}} = geometry
+    const {index, attributes:{position,normal}} = geometry
     const n = index ? index.count : position.count
     if (rz !== null) rotation.setFromEuler(angles.set(rx, ry, rz))
     transform.compose(origin.set(x,y,z), rotation, scale.set(w,h,d))
+    normalMatrix.getNormalMatrix(transform)
     color.setHex(tint)
     for(let i=0; i<n; i++){
-      v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(transform)
+      const j=index?index.getX(i):i
+      v.fromBufferAttribute(position,j).applyMatrix4(transform)
+      nrm.fromBufferAttribute(normal,j).applyNormalMatrix(normalMatrix)
+      this.normals.push(nrm.x,nrm.y,nrm.z)
+      if(geometry===pole) this.uvs.push(v.x*.92,(v.y+v.z*.53)*2)
+      else this.uvs.push(v.y+.25*v.z,(v.x+.41*v.z)*1.5)
       this.coords.push(v.x, v.y, v.z)
       this.colors.push(color.r, color.g, color.b)
     }
@@ -59,7 +88,8 @@ class Model {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coords,3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors,3))
-    geometry.computeVertexNormals()
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(this.normals,3))
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(this.uvs,2))
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = mesh.receiveShadow = material === paint
     return mesh

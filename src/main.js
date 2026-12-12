@@ -1,6 +1,7 @@
 import './style.css'
 import {horses,course,limit,newRound,approach,step,takeoff,faults,timeFaults,standings,clamp} from './course.js'
 import {unlock,isMuted,mute,play,footfalls} from './sound.js'
+import {createStable,money,prize} from './stable.js'
 
 const el=id=>document.getElementById(id)
 const show=(id,on)=>{el(id).hidden=!on}
@@ -8,7 +9,8 @@ const write=(node,value)=>{if(node.textContent!==String(value)) node.textContent
 const screens=['home','stable','ride','results','paused']
 const keys=new Set()
 const stick={x:0,y:0}
-let view,round,screen='home',index=0,clock=0,prev=0,count=0,snap=true
+const career=createStable()
+let view,round,screen='home',index=career.mount,clock=0,prev=0,count=0,snap=true
 let stickID=null,gestureX=0,lastCall=0,feedbackTime=0,reveal=true,frames=0,elapsed=0
 const modulePromise=import('./scene.js')
 const marker=el('marker'),timer=el('timer'),cue=el('cue'),jumpBtn=el('jump')
@@ -32,7 +34,11 @@ function mode(next) {
 function onResize(){
   view?.resize()
   snap=true
-  if(screen==='paused'||screen==='results') view?.draw(clock,0,round,true)
+  if(screen==='stable') view?.draw(clock,0)
+  if(screen==='ride'||screen==='paused'||screen==='results'){
+    const marker=view.draw(clock,0,round,true)
+    if(screen==='ride') updateHUD(marker)
+  }
 }
 window.addEventListener('resize',onResize)
 document.addEventListener('contextmenu',e=>e.preventDefault())
@@ -64,23 +70,54 @@ if(document.fullscreenEnabled){
 document.querySelectorAll('.help').forEach(b=>b.onclick=()=>{play('tap');manual.showModal()})
 el('gotIt').onclick=el('dismiss').onclick=()=>{manual.close();play('tap')}
 
+function updatePurchase(horse,unlocked=false){
+  const owned=career.owns(horse)
+  write(el('balance'),money(career.balance))
+  show('start',owned)
+  show('buy',!owned)
+  show('entry',owned&&!unlocked)
+  show('purchase',!owned||unlocked)
+  if(!owned){
+    const short=horse.price-career.balance
+    el('buy').disabled=short>0
+    write(el('buy').querySelector('span'),'Unlock for '+money(horse.price))
+    write(el('purchase'),short>0?money(short)+' more needed · '+money(prize)+' per win':'You have '+money(career.balance)+' in prize money')
+  }else if(unlocked) {
+    write(el('purchase'),horse.name+' is yours'+(career.persistent?'!':' for this session'))
+  }
+  el('dots').innerHTML=horses.map((h,j)=>
+    '<i class="'+(j===index?'active ':'')+(career.owns(h)?'':'locked')+'"></i>'
+  ).join('')
+}
 function select(i) {
   index=(i+horses.length)%horses.length
   const data=horses[index]
   view.select(data)
   write(el('name'),data.name)
-  write(el('breed'),data.breed+' · '+data.coat[0].toUpperCase()+data.coat.slice(1))
+  write(el('breed'),data.breed+' · '+(data.coatLabel||data.coat[0].toUpperCase()+data.coat.slice(1)))
   for(const k of Object.keys(stats)) {
     el('bar-'+k).style.transform='scaleX('+data[k]/100+')'
     write(el('num-'+k),data[k])
   }
-  el('dots').innerHTML=horses.map((h,j)=>'<i class="'+(j===index?'active':'')+'"></i>').join('')
+  updatePurchase(data)
   view.draw(clock,0)
   play('tap')
 }
 function stable(){
   mode('stable')
   select(index)
+}
+function prizeHorse(){
+  const next=horses.findIndex(h=>!career.owns(h))
+  index=next<0?horses.findIndex(h=>h.price):next
+  stable()
+}
+el('wallet').onclick=el('shop').onclick=prizeHorse
+el('buy').onclick=()=>{
+  const horse=horses[index]
+  const unlocked=career.buy(horse)
+  updatePurchase(horse,unlocked)
+  if(unlocked) play('clear')
 }
 button.onclick=async()=>{
   unlock()
@@ -110,10 +147,12 @@ el('horseArea').onpointerup=e=>{
 document.querySelectorAll('.change').forEach(b=>b.onclick=stable)
 
 function begin(){
+  if(!career.choose(horses[index])) return
   unlock()
   mode('ride')
   round=newRound(horses[index])
-  view.select(round.horse,true)
+  view.select(round.horse,true,career.saddle)
+  cameraLabel()
   count=3
   lastCall=0
   feedbackTime=0
@@ -126,6 +165,20 @@ function begin(){
   countdown(0)
 }
 el('start').onclick=el('again').onclick=el('restart').onclick=begin
+function cameraLabel(){
+  const label=career.saddle?'Switch to chase camera':'Switch to rider view'
+  el('cameraMode').setAttribute('aria-label',label)
+  el('cameraMode').title=label
+}
+function changeCamera(){
+  if(screen!=='ride') return
+  career.setCamera(!career.saddle)
+  view.setSaddle(career.saddle,round.horse)
+  snap=true
+  cameraLabel()
+  play('tap')
+}
+el('cameraMode').onclick=changeCamera
 function pause(){
   if(screen==='ride'&&!round.done) mode('paused')
 }
@@ -180,6 +233,7 @@ stickEl.onlostpointercapture=stickEl.onpointercancel=stickEl.onpointerup=e=>{
 const controls=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyW','KeyS','Space']
 document.addEventListener('keydown',e=>{
   if(manual.open) return
+  if(e.code==='KeyC'&&!e.repeat) changeCamera()
   if(e.code==='Escape'&&!e.repeat){
     if(screen==='paused') el('resume').click()
     else if(screen==='stable') el('back').click()
@@ -261,6 +315,12 @@ function updateHUD(pos){
 function result(){
   const board=standings(round)
   const place=board.findIndex(entry=>entry.you)+1
+  const won=career.award(round,place)
+  const offer=horses.some(h=>!career.owns(h)&&h.price<=career.balance)
+  const balance='Balance '+money(career.balance)
+  write(el('reward').querySelector('span'),(won?'+'+money(won)+' won':'First prize '+money(prize))+' · '+balance+(career.persistent?'':' (session only)'))
+  show('shop',offer)
+  document.querySelector('#results .change').hidden=offer
   const rank=place+({1:'st',2:'nd',3:'rd'}[place]||'th')
   write(el('resultTitle'),place===1?'Grand Prix winner':!faults(round)?'Clear round!':'Round complete')
   write(el('resultLine'),rank+' of '+board.length+'  ·  '+round.time.toFixed(2)+'s  ·  '+faults(round)+' faults')

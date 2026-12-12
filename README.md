@@ -4,7 +4,7 @@
 
 ![Scan to play Clear Round on your phone](play.png)
 
-A mobile 3D show jumping game. Choose one of six horses, then ride a 12-fence Grand Prix course in the mountains. Fences range from 1.50 to 1.60 metres. A round has a 72-second time allowance.
+A mobile 3D show jumping game. Choose a horse, then ride a 12-fence Grand Prix course in a mountain sand arena. Fences range from 1.50 to 1.60 metres. A round has a 72-second time allowance.
 
 ## Riding
 
@@ -13,11 +13,24 @@ A mobile 3D show jumping game. Choose one of six horses, then ride a 12-fence Gr
 | Steer | Drag the left stick sideways | Left and right arrows or A and D |
 | Change pace | Push up to accelerate, pull down to collect | Up and down arrows or W and S |
 | Jump | Tap Jump when it turns green | Space |
+| Switch between rider and chase views | Tap the camera | C |
 | Pause and resume | Use the pause button | Escape |
 
-Follow the chevrons on the grass. The floating number marks the next fence. Let the stick return to centre for a steady canter. Approach straight and watch the timing bar. Jump power widens the timing window, speed affects your pace, and agility helps you turn.
+Follow the blue chevrons on the sand. The floating number marks the next fence. Let the stick return to centre for a steady canter. Approach straight and watch the timing bar. Jump power widens the timing window, speed affects your pace, and agility helps you turn.
 
 Each fallen fence or missed approach adds four faults. A run-out returns you to the approach for another attempt. Each started second beyond the time allowance adds one fault. Eleven simulated riders compete with you. Fewest faults wins, with elapsed time breaking ties.
+
+## Prize horses
+
+Start with six horses. First place earns £1,000 in game money. Tap **Prize horses** in the stable to see the three additional horses and their stats.
+
+| Horse | Coat | Price |
+| --- | --- | ---: |
+| Saffron | Buckskin | £1,000 |
+| Sterling | Blue roan | £2,000 |
+| Regent | Seal brown | £3,000 |
+
+The game saves your balance, unlocked horses, selected mount and camera on this browser. Clearing site data erases your progress. If storage is blocked, progress lasts for the current session.
 
 ## Local development
 

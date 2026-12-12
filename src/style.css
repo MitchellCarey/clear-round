@@ -248,3 +248,42 @@ tr.you td{font-weight:800}
   #resultTitle{font-size:min(10vw,6vh)}
   .resultsContent{gap:2vh}
 }
+
+/* Stable wallet and prize horses */
+#wallet{position:absolute;right:calc(var(--edge) + 2 * var(--control) + 2rem);top:calc(var(--top) + var(--control) / 2 - 22px);border-radius:24px;padding:0 12px 0 16px;height:44px;font-weight:800;font-size:14px;color:white;background:#0b233ed9}
+#wallet svg:first-child,#wallet b,#reward{color:var(--gold)}
+#wallet b{font-variant-numeric:tabular-nums;font-weight:800}
+#wallet svg:last-child{width:1.08em}
+#dots i.locked{box-sizing:border-box;border:1.5px solid #ffdf88;background:#0b233ecc;opacity:1}
+#dots i.locked.active{background:var(--gold)}
+#dots i:nth-child(7){margin-left:7px}
+#buy:disabled{cursor:default;color:#ffdd91;background:#253d57;box-shadow:none;transform:none}
+#purchase{color:var(--gold)}
+#reward{margin-top:1vh;display:flex;justify-content:center;gap:.45em;align-items:center;font-size:clamp(13px,1.8vh,17px);font-weight:800}
+#shop{color:var(--gold)}
+#cameraMode{position:absolute;right:calc(var(--edge) + var(--control) + 9px);top:var(--top)}
+#manual .lesson{margin:2.25vh 0}
+#manual h2{margin-bottom:3.3vh}
+#manual #gotIt{margin-top:1.35vh}
+@media(max-aspect-ratio:113/100){
+  #wallet{top:calc(var(--top) + var(--control) + 8px);right:50%;transform:translateX(50%);font-size:13px;height:38px;white-space:nowrap}
+  #horseArea{height:41%;top:16%}
+  .profile{bottom:max(13px,env(safe-area-inset-bottom))}
+}
+@media(max-width:640px){
+  #hud{right:calc(var(--edge) + var(--control) * 2 + 24px)}
+  #hud b{font-size:clamp(24px,7.3vw,38px)}
+  #hud small{font-size:clamp(13px,4vw,19px)}
+  #hud span{font-size:10px}
+  #manual .lesson{gap:13px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  body[data-screen=stable] .tools #full{display:none}
+  #wallet{right:calc(var(--edge) + var(--control) + 10px);font-size:12px;padding-inline:10px}
+  #reward{font-size:12px}
+  #manual{width:min(780px,100%);padding-inline:var(--edge)}
+  #manual h2{margin-bottom:1.8vh}
+  #manual .lesson{display:inline-flex;vertical-align:top;width:47%;margin:1.5vh 1%;gap:8px}
+  #manual #gotIt{display:flex;margin:1.6vh auto 0}
+  #entry,#purchase{font-size:min(1.63vw,12px)}
+}
