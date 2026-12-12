@@ -8,8 +8,8 @@
   <meta name="description" content="Choose your horse, steer through 12 Grand Prix fences and chase a clear round against the clock. A 3D show jumping game.">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <title>Clear Round · Grand Prix Show Jumping</title>
-  <script type="module" crossorigin src="./assets/index-y2XtRgi_.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DgpW5sIK.css">
+  <script type="module" crossorigin src="./assets/index-XsuXiyK4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DXeRFTpb.css">
 </head>
 <body data-screen="home">
   <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -28,13 +28,16 @@
     <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
     <symbol id="turn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8 10-2 2 2 2m8-4 2 2-2 2m-5-2h2" /></symbol>
     <symbol id="retry" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3h12v5q0 7-6 7T6 8zM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
   </svg>
   <main id="game">
     <canvas id="arena" aria-label="3D show jumping arena"></canvas>
     <section id="home" class="screen">
       <picture>
-        <source media="(max-aspect-ratio: 9/10)" srcset="./ring-tall.jpg">
-        <img src="./ring.jpg" fetchpriority="high" alt="A bay horse and rider clearing striped rails in a mountain showground">
+        <source media="(max-aspect-ratio: 9/10)" srcset="./grand-prix-tall.jpg">
+        <img src="./grand-prix.jpg" fetchpriority="high" alt="A bay horse and rider clearing striped rails in a mountain showground">
       </picture>
       <div class="title">
         <div class="crest" aria-hidden="true">
@@ -50,6 +53,7 @@
     <section class="screen" id="stable" hidden>
       <button id="back" class="circle" aria-label="Return to title"><svg class="flip"><use href="#arrow"/></svg></button>
       <h2>Choose your horse</h2>
+      <button id="wallet"><svg><use href="#cup"/></svg><span>Prize horses</span><b id="balance">£0</b><svg><use href="#next"/></svg></button>
       <div id="horseArea">
         <button class="circle" id="prevHorse" aria-label="Previous horse"><svg class="flip"><use href="#next"/></svg></button>
         <button class="circle" id="nextHorse" aria-label="Next horse"><svg><use href="#next"/></svg></button>
@@ -62,7 +66,9 @@
         </div>
         <div id="stats"></div>
         <button class="primary" id="start">Start round<svg><use href="#arrow"/></svg></button>
-        <div class="event">Grand Prix <i></i> 12 fences <i></i> 72s limit</div>
+        <button class="primary" id="buy" hidden><svg><use href="#lock"/></svg><span></span></button>
+        <div id="entry" class="event">12 fences <i></i> 72s limit <i></i> £1,000 first prize</div>
+        <div id="purchase" class="event" role="status" hidden></div>
       </div>
     </section>
     <section id="ride" class="screen" hidden>
@@ -72,6 +78,7 @@
         <div><span>Faults</span><b id="penalty">0</b></div>
       </div>
       <button id="pauseRide" class="circle" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+      <button id="cameraMode" class="circle" aria-label="Switch to chase camera"><svg><use href="#camera"/></svg></button>
       <div id="marker"><svg class="out"><use href="#next"/></svg><b>1</b><span></span></div>
       <div id="prompt"><strong id="feedback"></strong></div>
       <div id="dial">
@@ -92,6 +99,7 @@
           <h2 id="resultTitle">Round complete</h2>
           <div id="resultLine"></div>
           <p id="detail"></p>
+          <div id="reward"><svg><use href="#cup"/></svg><span></span></div>
         </div>
         <div id="board">
           <h3>Leaderboard</h3>
@@ -104,6 +112,7 @@
         </div>
         <div class="resultActions">
           <button id="again" class="primary"><svg><use href="#retry"/></svg>Ride again</button>
+          <button id="shop" class="text" hidden>View prize horses</button>
           <button class="text change">Change horse</button>
         </div>
       </div>
@@ -125,12 +134,14 @@
       <button class="circle" aria-label="Close instructions" id="dismiss"><svg><use href="#close"/></svg></button>
       <h2>How to play</h2>
       <div class="lesson"><svg><use href="#turn"/></svg><div><h3>Follow the arrows</h3>
-        <p>Drag the left stick to steer towards the numbered fence. Push up to accelerate or pull down to slow. Release to canter.</p></div></div>
+        <p>Steer with the left stick. Push up to accelerate, pull back to slow or release to canter. Tap the camera to switch views.</p></div></div>
       <div class="lesson"><svg><use href="#leap"/></svg><div><h3>Time the jump</h3>
         <p>Approach straight and tap Jump when it turns green. Ease off before the fence. Extra jump power gives you more time to take off.</p></div></div>
       <div class="lesson"><svg><use href="#clock"/></svg><div><h3>Go clear in 72 seconds</h3>
         <p>A fallen pole or missed approach costs 4 faults. Each extra second adds 1. Fewest faults wins, then fastest time.</p></div></div>
-      <p class="keys">Arrow keys or WASD to ride · Space to jump · Esc to pause</p>
+      <div class="lesson"><svg><use href="#cup"/></svg><div><h3>Win prize money</h3>
+        <p>First place earns £1,000 in the game. Tap Prize horses to spend your winnings on stronger mounts. Progress saves in this browser.</p></div></div>
+      <p class="keys">Arrows or WASD to ride · Space to jump · C for camera · Esc to pause</p>
       <button id="gotIt" class="primary">Got it</button>
     </dialog>
     <div id="error" class="shade screen" role="alert" hidden><p>3D graphics couldn’t start. Try reloading in a browser with WebGL 2 enabled.</p><button class="primary" onclick="location.reload()">Reload</button></div>
