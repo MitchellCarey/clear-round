@@ -475,55 +475,66 @@ function profile(source,divisions=2) {
   return rows;
 }
 
+// Both the bridle and the moving reins use the same bit in head space.
+const bitCentre=[.112,1.613,-1.29];
+const bitRadius=.032;
+
 function buildHead(model,C,H,ears,tack) {
   const {loft,oval,cord,ring,bone}=model;
   const {body,dark,shine,hair,glint,nose,blaze}=C;
-  const eyelids=bone('Eyelids',H,0,1.918,-1.19);
-  const lashes=bone('Upper lids',H,0,1.923,-1.19);
-  const muzzle=bone('Nostrils',H,0,1.628,-1.423);
+  const eyeY=1.939, eyeZ=-1.19;
+  const eyelids=bone('Eyelids',H,0,eyeY-.005,eyeZ);
+  const lashes=bone('Upper lids',H,0,eyeY,eyeZ);
+  const muzzle=bone('Nostrils',H,0,1.673,-1.405);
   const fringe=bone('Forelock',H,0,2.062,-1.125);
   // Cross sections through the chin, nasal bones, cheek, eye and poll.
   // At the jaw the caudal side drops below the straight nasal profile.
   const chin=.48;
   const face=profile([
-    [1.524,-1.36,.026,.026], [1.529,-1.359,.049,.051],
-    [1.54,-1.354,.075,.077], [1.559,-1.349,.093,.097],
-    [1.585,-1.341,.105,.109], [1.611,-1.332,.099,.107],
-    [1.64,-1.318,.09,.101], [1.683,-1.295,.081,.094],
-    [1.72,-1.266,.083,.096], [1.752,-1.231,.096,.114],
-    [1.783,-1.185,.119,.146], [1.811,-1.146,.136,.168],
-    [1.84,-1.118,.151,.181], [1.874,-1.103,.152,.177],
-    [1.909,-1.094,.145,.164], [1.949,-1.081,.136,.153],
-    [1.983,-1.071,.124,.139], [2.019,-1.059,.11,.119],
+    [1.568,-1.343,.022,.024], [1.573,-1.341,.048,.051],
+    [1.585,-1.337,.073,.079], [1.604,-1.33,.094,.098],
+    [1.63,-1.322,.105,.109], [1.655,-1.313,.102,.107],
+    [1.684,-1.299,.096,.103], [1.715,-1.28,.09,.104],
+    [1.744,-1.255,.094,.113], [1.77,-1.224,.106,.13],
+    [1.796,-1.189,.122,.15], [1.82,-1.154,.138,.169],
+    [1.845,-1.126,.148,.181], [1.874,-1.105,.152,.18],
+    [1.909,-1.094,.151,.17], [1.949,-1.081,.142,.159],
+    [1.983,-1.071,.131,.144], [2.019,-1.059,.115,.121],
     [2.051,-1.046,.09,.087], [2.07,-1.041,.058,.052],
     [2.075,-1.039,.032,.021]
   ]);
   const marking=[
     [],
-    [[1.59,0],[1.603,.014],[1.66,.01],[1.82,.007],[1.94,.016],[1.992,.033],[2.017,.021],[2.032,0]],
-    [[1.555,0],[1.58,.023],[1.63,.032],[1.734,.015],[1.87,.019],[1.949,.035],[1.985,.051],[2.065,.015],[2.077,0]],
+    [[1.634,0],[1.647,.014],[1.704,.01],[1.82,.007],[1.94,.016],[1.992,.033],[2.017,.021],[2.032,0]],
+    [[1.599,0],[1.624,.023],[1.674,.032],[1.772,.015],[1.87,.019],[1.949,.035],[1.985,.051],[2.065,.015],[2.077,0]],
     [[1.937,0],[1.972,.021],[1.995,.013],[2.013,0]],
     [[1.97,0],[1.99,.019],[2.021,.006],[2.047,0]],
     [[1.761,0],[1.818,.005],[1.932,.004],[1.962,.013],[1.985,.007],[2.022,0]],
-    [[1.555,0],[1.59,.023],[1.63,.032],[1.76,.027],[1.85,.021],[1.91,.038],[1.98,.054],[2.033,.04],[2.07,.009]]
+    [[1.599,0],[1.634,.023],[1.674,.032],[1.79,.027],[1.85,.021],[1.91,.038],[1.98,.054],[2.033,.04],[2.07,.009]]
   ][blaze];
+  function contour(y,z,c,t) {
+    const cheek=Math.exp(-((y-1.82)**2/.005+(z+1.084)**2/.007));
+    const crest=Math.exp(-((y-1.872)**2/.005+(z+1.18-1.07*(y-1.872))**2/.0015));
+    const canal=Math.exp(-((y-1.818)**2/.006+(z+1.179-.95*(y-1.818))**2/.0019));
+    const brow=Math.exp(-((y-eyeY-.043)**2/.00086+(z-eyeZ-.006)**2/.003));
+    const eye=Math.exp(-((y-eyeY)**2/.0021+(z-eyeZ)**2/.0037));
+    if(c) {
+      c.lerp(new Color(dark),.24*(1-t)+.41*canal);
+      c.lerp(new Color(shine),Math.max(0,t)*.12+.22*cheek+.15*brow+.14*crest);
+      c.lerp(new Color(nose),.83*eye);
+    }
+    return 1+.118*cheek-.055*canal+.086*brow+.042*crest-.038*eye;
+  }
   const faceRows=face.map(([y,z,w,d])=>[0,y,z,w,d,body,H,chin]);
   model.faceRegion(true);
   loft(faceRows,body,H,48,'y',(v,c,i,j,s,t)=>{
-    const cheek=Math.exp(-((v.y-1.812)**2/.005+(v.z+1.092)**2/.005));
-    const crest=Math.exp(-((v.y-1.872)**2/.005+(v.z+1.18-1.07*(v.y-1.872))**2/.0015));
-    const canal=Math.exp(-((v.y-1.818)**2/.006+(v.z+1.179-.95*(v.y-1.818))**2/.0019));
-    const brow=Math.exp(-((v.y-1.969)**2/.00086+(v.z+1.184)**2/.003));
-    const eye=Math.exp(-((v.y-1.923)**2/.0021+(v.z+1.19)**2/.0037));
-    v.x*=1+.108*cheek-.081*canal+.083*brow+.06*crest-.038*eye;
-    if(t<0) v.y-=.063*Math.exp(-((i-24)**2)/30)*(-t);
-    c.lerp(new Color(dark),.24*(1-t)+.41*canal);
-    c.lerp(new Color(shine),Math.max(0,t)*.12+.22*cheek+.15*brow+.14*crest);
-    c.lerp(new Color(nose),.83*eye);
-    const mouth=1-smoothstep(face[i][0]-.01*t,1.575,1.711);
+    v.x*=contour(v.y,v.z,c,t);
+    // A round angle of the jaw and an unbroken taper into the chin.
+    if(t<0) v.y-=.049*Math.exp(-((i-22)**2)/24)*(-t);
+    const mouth=1-smoothstep(face[i][0]-.01*t,1.619,1.755);
     const velvet=mix(nose,0xba8070,.055+.09*smoothstep(t,.42,1));
     c.lerp(velvet,mouth);
-    const lip=Math.exp(-((v.y-1.566+.26*(v.z+1.391))**2/.00012));
+    const lip=Math.exp(-((v.y-1.61+.26*(v.z+1.372))**2/.00012));
     c.multiplyScalar((1+(.1*cos(t*3)-.14)*(1-t*t))*(1-.43*lip));
   });
   model.faceRegion(false);
@@ -546,13 +557,24 @@ function buildHead(model,C,H,ears,tack) {
       return [[x,y+height*sin(chin),z-height*cos(chin)],mix(white,0xb3937e,.11*(1-t))];
     },H);
   }
+  // Intersect the tilted face sections with the eye surface. This keeps
+  // the lids flush with the brow even when seen from the opposite side.
+  const slope=Math.tan(chin);
+  function socket(y,z) {
+    const h=y+slope*z;
+    const k=face.findIndex(([cy,cz])=>cy+slope*cz>=h);
+    const [y0,z0,w0,d0]=face[k-1], [y1,z1,w1,d1]=face[k];
+    const f=(h-y0-slope*z0)/(y1-y0+slope*(z1-z0));
+    const t=(lerp(z0,z1,f)-z)/(lerp(d0,d1,f)*cos(chin));
+    return lerp(w0,w1,f)*Math.sqrt(Math.max(0,1-t*t))*contour(y,z);
+  }
   for(const s of sides) {
-    // Curve the eyelids and cornea together over the sloping sockets.
     const eyePoint=(u,v)=>{
       const span=1-u*u;
-      const y=.003*u+(.0205+.002*v)*v*span**.63;
-      const x=.127+.017*u-.224*y+span*(.005+.008*(1-v*v));
-      return [s*x,1.923+y,-1.19+.034*u];
+      const y=eyeY-.007*u+(.022+.002*v)*v*span**.57;
+      const z=eyeZ+.029*u;
+      const x=socket(y,z)+.001+span*(.0018+.008*(1-v*v));
+      return [s*x,y,z];
     };
     model.surface('eye');
     model.sheet(14,22,(t,f)=>{
@@ -588,9 +610,9 @@ function buildHead(model,C,H,ears,tack) {
       return [s*(lerp(w0,w1,f)+offset)*sin(a),y,lerp(z0,z1,f)-t*(lerp(r0,r1,f)*cos(chin)+offset)];
     }
     const alar=(u,v,flare=0)=>{
-      const w=.196*(1+.42*flare)*u*Math.sqrt(Math.max(0,1-v*v));
-      const a=.831+w+.049*v;
-      return muzzlePoint(a,1.628+(.025+.011*flare)*v,.0055-.009*flare);
+      const w=.218*(1+.42*flare)*u*Math.sqrt(Math.max(0,1-v*v));
+      const a=.823+w+.104*v;
+      return muzzlePoint(a,1.673+(.024+.011*flare)*v,.0055-.009*flare);
     };
     model.sheet(3,28,(t,f)=>{
       const a=s*TAU*f;
@@ -604,7 +626,7 @@ function buildHead(model,C,H,ears,tack) {
       });
       cord(arc,.004,mix(nose,0xbb8579,rim>0?.13:.04),muzzle,7);
     }
-    const lipHeight=a=>1.575-.01*sin(a)**2+.014*smoothstep(a,1.19,1.96);
+    const lipHeight=a=>1.619-.01*sin(a)**2+.014*smoothstep(a,1.19,1.96);
     cord(Array.from({length:18},(_,i)=>{
       const a=1.97*i/17;
       return [...muzzlePoint(a,lipHeight(a),.0005),.0023-.0017*smoothstep(a,1.61,1.97)];
@@ -647,21 +669,22 @@ function buildHead(model,C,H,ears,tack) {
         [x-s*(.019+.004*sin(8*j)),y+.003*sin(5.78*j),z-.015,.00012]],.001,cream,ear,3);
     }
     if(!tack) continue;
-    const bit=[s*.112,1.569,-1.309];
+    const bit=[s*bitCentre[0],bitCentre[1],bitCentre[2]];
     model.surface('metal');
-    ring(bit,.032,.0045,steel,H,24);
-    cord([[s*.077,1.545,-1.329],[s*.112,1.569,-1.341]],.005,steel,H);
+    ring(bit,bitRadius,.0045,steel,H,24);
+    cord([[s*.077,1.589,-1.31],[s*.112,1.613,-1.322]],.005,steel,H);
     model.surface();
-    const sidepiece=[[s*.108,1.599,-1.306],[s*.093,1.675,-1.27],
-      [s*.117,1.769,-1.19],[s*.162,1.837,-1.117],[s*.146,1.946,-1.078],
+    const sidepiece=[[s*.108,1.643,-1.287],[s*.099,1.706,-1.264],
+      [s*.11,1.769,-1.19],[s*.163,1.837,-1.117],[s*.151,1.946,-1.078],
       [s*.112,2.018,-1.012],[s*.085,2.063,-.98],[0,2.079,-.98]];
     const fitted=profile(sidepiece,4);
     cord(fitted,.008,leather,H,8);
     cord(fitted.map(([x,y,z])=>[x+s*.007,y,z+.003]),.00125,trim,H,5);
-    cord(profile([[s*.135,1.952,-1.07],[s*.161,1.84,-1.03],[s*.138,1.756,-1.024],
-      [s*.106,1.704,-.998],[s*.067,1.685,-1.002],[0,1.68,-1.005]]),.007,leather,H,6);
-    const brow=profile([[s*.135,1.967,-1.064],[s*.127,1.99,-1.124],[s*.103,2.014,-1.18],
-      [s*.068,2.034,-1.196],[0,2.04,-1.207]],3);
+    cord(profile([[s*.145,1.952,-1.07],[s*.154,1.864,-1.031],[s*.15,1.808,-1.026],
+      [s*.133,1.755,-1.028],[s*.101,1.715,-1.037],[s*.053,1.695,-1.048],
+      [0,1.69,-1.052]],3),.007,leather,H,6);
+    const brow=profile([[s*.141,1.967,-1.064],[s*.134,1.99,-1.124],[s*.11,2.014,-1.18],
+      [s*.072,2.034,-1.2],[0,2.04,-1.212]],3);
     cord(brow,.01,leather,H,8);
     model.surface('metal');
     cord(brow.map(([x,y,z])=>[x*1.041,y,z-.007]),.003,brass,H,6);
@@ -672,10 +695,10 @@ function buildHead(model,C,H,ears,tack) {
     model.surface();
   }
   if(tack) {
-    loft([[0,1.645,-1.316,.094,.105,leather,H,.48],[0,1.65,-1.313,.095,.106,trim,H,.48],
-      [0,1.67,-1.302,.092,.102,leather,H,.48],[0,1.674,-1.30,.09,.101,leather,H,.48]],leather,H,36);
-    for(const offset of [0,.016]) loft([[0,1.651+offset,-1.313+offset*.5,.096-.17*offset,.107-.14*offset,piping,H,.48],
-      [0,1.654+offset,-1.311+offset*.5,.096-.17*offset,.107-.14*offset,piping,H,.48]],piping,H,32);
+    loft([[0,1.689,-1.296,.101,.108,leather,H,chin],[0,1.694,-1.293,.102,.109,trim,H,chin],
+      [0,1.714,-1.282,.099,.107,leather,H,chin],[0,1.718,-1.28,.097,.106,leather,H,chin]],leather,H,36);
+    for(const offset of [0,.016]) loft([[0,1.695+offset,-1.293+offset*.55,.103-.145*offset,.11-.09*offset,piping,H,chin],
+      [0,1.698+offset,-1.291+offset*.55,.103-.145*offset,.11-.09*offset,piping,H,chin]],piping,H,32);
   }
   model.hairRegion(true);
   oval([0,2.059,-1.038],.049,.031,.065,hair,H,14,7);
@@ -700,10 +723,10 @@ function buildHead(model,C,H,ears,tack) {
     const since=elapsed-(elapsed<5.64?2.68:elapsed<9.95?5.64:9.95);
     const blink=smoothstep(since,0,.084)*(1-smoothstep(since,.099,.243));
     eyelids.scale.y=1-.975*blink;
-    eyelids.rotation.x=-.079*blink;
+    eyelids.rotation.x=.23*blink;
     lashes.scale.y=1-.68*blink;
     lashes.scale.x=1+.079*blink;
-    lashes.rotation.x=-.055*blink;
+    lashes.rotation.x=.17*blink;
     lashes.position.y=lashes.rest.y-H.rest.y-.011*blink;
     const canter=smoothstep(speed,1,7);
     const breath=.5+.5*lerp(sin(time*2.07),cos(TAU*phase),canter);
@@ -881,6 +904,7 @@ export function createHorse(coat='bay',{rider=true,tack=true,accent='#164b48',po
   const person=rider?riderModel(model,spine,accent):null;
   if(tack) reins(model,head,spine,person,pov);
   const horse=model.finish();
+  for(const ear of ears) ear.scale.set(.91,.84,.9);
   group.add(horse);
   const pose=animator({spine,neck,head,ears,legs,tail,person});
   function update(state) {
@@ -1200,25 +1224,27 @@ function reins(model,head,spine,rider,pov) {
     }
     return {pivot,follow};
   }
+  const [width,y,z]=bitCentre;
+  const bitY=y-.004, bitZ=z+bitRadius-.002;
   for(const s of sides) {
     if(rider) {
       const arm=rider.forearms[(s+1)/2];
-      const bit=anchor(head,s*.112,1.565,-1.279);
+      const bit=anchor(head,s*width,bitY,bitZ);
       const grip=anchor(arm.hand,s*.147,1.813,-.322);
       arm.follow=()=>{bit.follow(); grip.follow();};
       const path=[];
       for(let k=0;k<=8;k++) {
         const t=k/8, curve=sin(t*PI);
-        path.push([s*(.112+.035*t+.094*curve),1.565+.248*t-.032*curve,
-          -1.279+.957*t,.005,.008,leather,[bit.pivot,grip.pivot,t]]);
+        path.push([s*(lerp(width,.147,t)+.094*curve),lerp(bitY,1.813,t)-.032*curve,
+          lerp(bitZ,-.322,t),.005,.008,leather,[bit.pivot,grip.pivot,t]]);
       }
       model.cord(path,.006,leather,spine,6);
       continue;
     }
     const to=spine;
-    const path=[[s*.112,1.565,-1.279,.006,.008,leather,head],
-      [s*.141,1.564,-1.131,.006,.008,leather,[head,to,.16]],
-      [s*.172,1.59,-.971,.006,.008,leather,[head,to,.36]],
+    const path=[[s*width,bitY,bitZ,.006,.008,leather,head],
+      [s*.141,1.597,-1.117,.006,.008,leather,[head,to,.16]],
+      [s*.172,1.607,-.971,.006,.008,leather,[head,to,.36]],
       [s*.218,1.642,-.775,.006,.008,leather,[head,to,.55]],
       [s*.221,1.703,-.586,.006,.008,leather,[head,to,.74]],
       [s*.211,1.756,-.439,.006,.008,leather,[head,to,.9]]];
@@ -1362,11 +1388,15 @@ function animator({spine,neck,head,ears,legs,tail,person}) {
     const balance=.055*gait*MathUtils.clamp((7.4-speed)/2.5,-1,1);
     neck.rotation.set(nod+balance-.39*stretch-.23*pitch-.04*landing,
       .39*roll,.017*cos(.96*time));
-    head.rotation.set(-.5*nod-.047*gait*sin(a-.25)-.012*breath+.265*stretch+.104*arc,
+    // Flex at the poll when collected, releasing the nose as the horse
+    // reaches forward at speed or stretches across a fence.
+    const flex=(.312-.113*gallop+.56*balance)*(1-stretch);
+    head.position.z=head.rest.z-neck.rest.z-.126*flex;
+    head.rotation.set(-flex-.5*nod-.047*gait*sin(a-.25)-.012*breath+.265*stretch+.104*arc,
       .023*sin(1.34*time)+.145*(1-gallop)*cos(.82*time)+.26*roll,.016*sin(time));
     for(let i=0;i<ears.length;i++) {
       const twitch=Math.max(0,sin(time*2.71+i*1.28))**12;
-      ears[i].rotation.x=.18*twitch+.094*cos(a+.22*i)*gait;
+      ears[i].rotation.x=.27*flex+.18*twitch+.094*cos(a+.22*i)*gait;
       ears[i].rotation.z=(i===0?1:-1)*.16*twitch;
     }
     for(const pose of legPoses) pose(cycle,stride,gallop,t,air,pitch,roll,lift,altitude);
